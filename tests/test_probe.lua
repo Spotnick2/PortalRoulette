@@ -289,8 +289,15 @@ eq(macros[130].icon, 134400, "macrocount 1: and keeps its icon")
 eq(rec.at, 1, "macrocount 1: the step stays, for a Retry")
 check(rec.results[1] and (rec.results[1].lastError or ""):find("didn't make", 1, true), "macrocount 1: it says why")
 eq(onCursor, nil, "macrocount 1: nothing goes on the cursor")
+-- Even with a body one of the probe's variants has (a hand-made /pr launcher).
+macros[130] = { name = "PR Probe Count", icon = 5929586, body = "/pr" }
+S.Run()
+eq(macros[130].body, "/pr", "macrocount 1: a player's plain /pr macro with the name is left alone")
+eq(rec.at, 1, "macrocount 1: still refused")
+eq(onCursor, nil, "macrocount 1: still nothing on the cursor")
 macros[130] = nil
 S.Run()
+check(db.countMacroMade == true, "macrocount 1: the probe records that it made the macro")
 eq(macros[121] and macros[121].body, "#show item:17031\n/pr", "macrocount 1: the test macro shows the teleport rune")
 eq(macros[121].icon, 5929586, "macrocount 1: with the launcher's icon")
 eq(onCursor, 121, "macrocount 1: on the cursor")
@@ -337,6 +344,7 @@ S.Poll()
 check(db.macrocount_plain ~= nil, "macrocount 16: the plain read is saved")
 S.Run()        -- 17: delete
 check(macros[121] == nil, "macrocount 17: the test macro is deleted")
+eq(db.countMacroMade, nil, "macrocount 17: and the record of it goes")
 eq(rec.status, "done", "macrocount: done")
 
 -- Clearing: the saved results go, the log is emptied IN PLACE (the host

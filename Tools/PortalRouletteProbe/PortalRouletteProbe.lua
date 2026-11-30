@@ -1043,20 +1043,26 @@ local function countMacroIndex()
     return ok and type(index) == "number" and index > 0 and index or nil
 end
 
--- The test macro is ours only while its body is one of ours: a macro of the
--- player's that happens to bear the name is never edited or deleted (Codex, #54).
+-- The test macro is ours only if this probe created it: CreateMacro records
+-- that in the saved table (it survives a /reload), DeleteMacro clears it. A
+-- macro of the player's bearing the name, whatever its body (a plain /pr
+-- too), is never edited or deleted (Codex, #54).
 local function isProbeBody(body)
     for _, b in pairs(COUNT_BODIES) do
         if body == b then return true end
     end
     return false
 end
+local NOT_OURS = "a macro named \"" .. COUNT_MACRO .. "\" that this probe didn't make is there: rename it, then Retry"
 local function ownedCountMacro()
     local index = countMacroIndex()
-    if not index then return nil end
+    if not index then
+        DB().countMacroMade = nil -- gone (deleted by hand): nothing of ours left
+        return nil
+    end
     local ok, _, _, body = pcall(GetMacroInfo, index)
-    if ok and isProbeBody(body) then return index end
-    error("a macro named \"" .. COUNT_MACRO .. "\" that this probe didn't make is there: rename it, then Retry", 0)
+    if DB().countMacroMade and ok and isProbeBody(body) then return index end
+    error(NOT_OURS, 0)
 end
 
 -- The first action slot holding the test macro.
@@ -1116,6 +1122,7 @@ local function createCountMacro()
         index = EditMacro(index, nil, LAUNCHER_ICON, COUNT_BODIES.teleport) or countMacroIndex()
     else
         index = CreateMacro(COUNT_MACRO, LAUNCHER_ICON, COUNT_BODIES.teleport, true)
+        if index and index ~= 0 then DB().countMacroMade = true end
     end
     if not index or index == 0 then error("no macro made: are the character macro slots full?", 0) end
     PickupMacro(index)
@@ -1138,7 +1145,9 @@ local function deleteCountMacro()
     needOutOfCombat()
     local index = ownedCountMacro()
     if index then DeleteMacro(index) end
-    return countMacroIndex() == nil
+    local gone = countMacroIndex() == nil
+    if gone then DB().countMacroMade = nil end
+    return gone
 end
 
 ------------------------------------------------------------
