@@ -208,6 +208,17 @@ function Skin:SetBodyAlpha(g, a)
     end
 end
 
+-- One surface's body colour and opacity (a dialog that must read over the
+-- disc, an accent button). The fallback look keeps its own dark body colour.
+function Skin:SetBodyTint(g, r, gg, b, a)
+    local glass = self:Glass()
+    if glass and glass.SetSurfaceTint and g and g.tint then
+        pcall(glass.SetSurfaceTint, g, r, gg, b, a)
+    elseif g and g.bg then
+        g.bg:SetVertexColor(0.08, 0.10, 0.16, a)
+    end
+end
+
 -- A FontString in the glass font, or the game font.
 function Skin:Font(parent, size, justify)
     local glass = self:Glass()

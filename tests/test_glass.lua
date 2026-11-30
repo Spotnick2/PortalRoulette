@@ -31,13 +31,20 @@ check(near(washTop(g), builtWash * 0.22), "disc wash at 0.22 of the built streng
 check(near(washTop(ns.Roulette.header.glass), builtWash * 0.2), "header wash at 0.2")
 ns.LauncherButton:CreatePrompt()
 check(near(washTop(ns.LauncherButton.prompt.glass), builtWash * 0.3), "prompt wash at 0.3")
--- The grouped-teleport pill reads over the world: its own tint colour, near opaque.
+-- The grouped-teleport pill reads over the disc: a dark, near-opaque card
+-- (LibGlass's readable-panel recipe) over a scrim that dims the disc.
 ns.Roulette:ShowConfirm(ns.Roulette.assigned[ns.Roulette.slots[1]])
-local confirmTint = ns.Roulette.confirm.glass.tint._color
-local built = ns.Roulette.confirm.glass.tint.glassColor
-eq(confirmTint[4], 0.9, "the confirm pill's body is near opaque")
-check(built and confirmTint[1] == built[1] and confirmTint[3] == built[3], "and keeps its built tint colour")
+local confirm = ns.Roulette.confirm
+local confirmTint = confirm.glass.tint._color
+eq(confirmTint[4], 0.9, "the confirm card's body is near opaque")
+check(confirmTint[1] < 0.1 and confirmTint[3] < 0.12, "and dark, whatever the preset's tint")
+eq(washTop(confirm.glass), 0, "the card has no wash")
+check(confirm.backing and confirm.backing._vertex[4] == 0.6, "a masked backing under the tint")
+check(confirm.scrim:IsShown(), "the scrim dims the disc while it asks")
+check(confirm.scrim:GetFrameLevel() < confirm:GetFrameLevel(), "under the card")
+check(not confirm.scrim:IsMouseEnabled(), "the scrim takes no mouse")
 ns.Roulette:HideConfirm()
+check(not confirm.scrim:IsShown(), "the scrim goes with the card")
 g.wash:SetAlpha(0)
 eq(g.wash:GetAlpha(), 1, "the stub, like the client, ignores SetAlpha on a gradient")
 local other = CreateFrame("Frame", nil, UIParent)

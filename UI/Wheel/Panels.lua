@@ -235,18 +235,52 @@ end
 
 ------------------------------------------------------------
 -- Confirm pill: the grouped-teleport question, on our own glass (never a
--- Blizzard StaticPopup, which addon code would taint). Its body is near
--- opaque: it is read over the world and the disc.
+-- Blizzard StaticPopup, which addon code would taint). It sits over the
+-- hearth orb, the beads and their labels, so it reads as a dialog: a dark,
+-- near-opaque card over a scrim that dims the disc while it asks.
 --
 -- Yes casts the teleport: it is a secure button on the stationary root
 -- (pill.yes), laid over the Yes look, with the spell written by the wheel's
 -- secure sync. Its look lives on the pill, on the stage, so it fades with
--- the rest of the wheel. No is a plain button.
+-- the rest of the wheel. No is a plain button. The card only fades in,
+-- never scales: the Yes look must stay over the stationary secure Yes.
 ------------------------------------------------------------
 
-local CONFIRM_W, CONFIRM_H = 300, 64
-local CHOICE_W, CHOICE_H, CHOICE_X, CHOICE_BOTTOM = 80, 22, 46, 8
-local CONFIRM_BODY_ALPHA = 0.9
+local CONFIRM_W, CONFIRM_H = 340, 92
+local CHOICE_W, CHOICE_H, CHOICE_X, CHOICE_BOTTOM = 100, 26, 58, 12
+-- The card's body: LibGlass's readable-panel recipe (GLASS-MATERIAL.md),
+-- a little more opaque since it sits on the busiest part of the wheel.
+local CONFIRM_BODY = { 0.085, 0.095, 0.115, 0.9 }
+local CONFIRM_BACKING = { 0.02, 0.02, 0.03, 0.6 }
+local SCRIM_ALPHA = 0.6
+
+local function fadeIn(region, duration)
+    local group = region:CreateAnimationGroup()
+    local fade = group:CreateAnimation("Alpha")
+    fade:SetFromAlpha(0)
+    fade:SetToAlpha(1)
+    fade:SetDuration(duration)
+    fade:SetSmoothing("OUT")
+    group:SetToFinalAlpha(true)
+    return group
+end
+
+-- A dark disc over the wheel, under the card: the question is the only
+-- bright thing left. It takes no mouse.
+local function createScrim(stage, level)
+    local scrim = CreateFrame("Frame", nil, stage)
+    scrim:SetSize(Layout.DISC, Layout.DISC)
+    scrim:SetPoint("CENTER", stage, "CENTER", 0, Layout.DISC_Y)
+    scrim:SetFrameLevel(level)
+    scrim:EnableMouse(false)
+    local shade = Skin:RoundTexture(scrim, "BACKGROUND")
+    shade:SetTexture(ns.Media.WHITE)
+    shade:SetVertexColor(0, 0, 0, SCRIM_ALPHA)
+    scrim.shade = shade
+    scrim.fade = fadeIn(scrim, 0.15)
+    scrim:Hide()
+    return scrim
+end
 
 local function choiceLook(parent, pill, label, x)
     local look = CreateFrame("Frame", nil, parent)
@@ -254,7 +288,7 @@ local function choiceLook(parent, pill, label, x)
     look:SetPoint("BOTTOM", pill, "BOTTOM", x, CHOICE_BOTTOM)
     look:EnableMouse(false)
     look.glass = Skin:Pill(look)
-    local fs = Skin:Font(look.glass.top or look, 12, "CENTER")
+    local fs = Skin:Font(look.glass.top or look, 13, "CENTER")
     fs:SetPoint("CENTER")
     fs:SetText(label)
     look.label = fs
@@ -277,14 +311,47 @@ function Panels.CreateConfirm(stage, root, onCast, onNo)
     pill:SetPoint("CENTER", stage, "CENTER", 0, Layout.DISC_Y)
     pill:SetFrameLevel(stage:GetFrameLevel() + 60)
     pill:EnableMouse(true) -- a click on the text never reaches the hearth orb below
+    pill.scrim = createScrim(stage, stage:GetFrameLevel() + 55)
     pill.glass = Skin:Pill(pill)
-    Skin:SetBodyAlpha(pill.glass, CONFIRM_BODY_ALPHA)
+    local body = CONFIRM_BODY
+    Skin:SetBodyTint(pill.glass, body[1], body[2], body[3], body[4])
+    Skin:SetWash(pill.glass, 0)
+    if pill.glass.mask then
+        -- Under the tint (BACKGROUND -6): the recipe's extra backing.
+        local backing = pill:CreateTexture(nil, "BACKGROUND", nil, -7)
+        backing:SetAllPoints(pill)
+        backing:SetTexture(ns.Media.WHITE)
+        local c = CONFIRM_BACKING
+        backing:SetVertexColor(c[1], c[2], c[3], c[4])
+        backing:AddMaskTexture(pill.glass.mask)
+        pill.backing = backing
+    end
     local top = pill.glass.top or pill
-    pill.text = Skin:Font(top, 13, "CENTER")
-    pill.text:SetPoint("TOP", 0, -10)
-    pill.text:SetWidth(CONFIRM_W - 20)
+    pill.subtitle = Skin:Font(top, 12, "CENTER")
+    pill.subtitle:SetPoint("TOP", 0, -10)
+    pill.subtitle:SetWidth(CONFIRM_W - 24)
+    pill.subtitle:SetTextColor(1, 1, 1, 0.65)
+    pill.text = Skin:Font(top, 15, "CENTER")
+    pill.text:SetPoint("TOP", pill.subtitle, "BOTTOM", 0, -4)
+    pill.text:SetWidth(CONFIRM_W - 24)
+    pill.fade = fadeIn(pill, 0.15)
+    pill:SetScript("OnShow", function(self)
+        self.scrim:Show()
+        if ns.Anim.Enabled() then
+            self.fade:Play()
+            self.scrim.fade:Play()
+        end
+    end)
+    pill:SetScript("OnHide", function(self)
+        self.fade:Stop()
+        self.scrim.fade:Stop()
+        self.scrim:Hide()
+    end)
 
     local yesLook = choiceLook(top, pill, YES or "Yes", -CHOICE_X)
+    -- Yes is the teleport: the teleport's colour, faintly.
+    local tc = ns.Colors.TELEPORT
+    Skin:SetBodyTint(yesLook.glass, tc[1], tc[2], tc[3], 0.35)
     local yes = ns.SecureAction.Create(root)
     yes:SetSize(CHOICE_W, CHOICE_H)
     -- Same spot as yesLook, but anchored to the root: secure buttons never
