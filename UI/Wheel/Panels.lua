@@ -178,6 +178,7 @@ function Panels.CreateHeader(root)
     header:RegisterForDrag("LeftButton")
     header:SetScript("OnDragStart", function()
         if IsAltKeyDown() and not InCombatLockdown() then
+            if ns.Roulette then ns.Roulette:HideScrollPicker() end -- as for any move (Codex, #60)
             root:StartMoving()
             root.moving = true
         end
@@ -750,7 +751,8 @@ function Panels.UpdateScrollPicker(p, r, selected, refusal)
     p.uses:ClearAllPoints()
     p.uses:SetPoint("TOP", p.travelLook, "BOTTOM", 0, -3)
 
-    local live = r.state == "ready" and chosen ~= nil and chosen.online
+    -- Never live in preview: nothing is used then (Codex, #60).
+    local live = r.state == "ready" and chosen ~= nil and chosen.online and not r.preview
     p.travelLook.label:SetText(chosen and ("Travel to " .. chosen.name) or "Travel")
     Skin:SetBodyTint(p.travelLook.glass, scrollColor(live and 0.45 or 0.12))
     p.travelLook.label:SetTextColor(1, 1, 1, live and 1 or 0.45)

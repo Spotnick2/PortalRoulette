@@ -378,6 +378,30 @@ function Roulette:Paint()
     self.previewChip:SetShown(self.preview)
 end
 
+-- The scroll's state alone (count, party, rest, cooldown), then its node,
+-- picker and Travel. While its cooldown runs and the wheel is open, again
+-- each second: the time left counts down and Travel is armed when it ends.
+function Roulette:RefreshScroll()
+    if not self.root then return end
+    local node = self.bonusSlots.scroll
+    self.scroll = ns.Scroll:Resolve(self.preview)
+    if self.assigned then
+        self.assigned[node] = node.placed and self.scroll or nil
+    end
+    if self.scrollSelected and not ns.Scroll:UnitOf(self.scrollSelected, self.scroll.members) then
+        self.scrollSelected = nil
+    end
+    SA.MarkDirty()
+    self:Paint()
+    if self.scroll.state == "cooldown" and self.open and not self.scrollTick then
+        self.scrollTick = true
+        C_Timer.After(1, function()
+            Roulette.scrollTick = nil
+            Roulette:RefreshScroll()
+        end)
+    end
+end
+
 -- Full refresh: resolve, then secure sync (deferred if needed) and paint.
 function Roulette:Refresh()
     if not self.root then
@@ -386,6 +410,7 @@ function Roulette:Refresh()
     self:Resolve()
     SA.MarkDirty()
     self:Paint()
+    if self.scroll and self.scroll.state == "cooldown" then self:RefreshScroll() end
 end
 
 ------------------------------------------------------------
@@ -576,6 +601,13 @@ function Roulette:OnCombatEnd()
     if self.confirmPendingHide then
         self:HideConfirm()
     end
+    if self.travelPendingClear and self.scrollTravel then
+        self.travelPendingClear = false
+        if not (self.scrollPicker and self.scrollPicker:IsShown()) then
+            SA.Apply(self.scrollTravel, {})
+            self.scrollTravel:Hide()
+        end
+    end
     if self.pendingHide and not self.open then
         self.pendingHide = false
         self.root:Hide()
@@ -610,6 +642,7 @@ function Roulette:SetPreview(on)
     self.preview = on and true or false
     self:Create()
     self:HideConfirm() -- a pending question never comes back castable after preview
+    self:HideScrollPicker() -- nor a choice made in preview (Codex, #60)
     self:Resolve()
     SA.RunSyncs() -- clears every attribute family while in preview
     self:Paint()
@@ -806,6 +839,10 @@ function Roulette:HideScrollPicker()
     if not InCombatLockdown() then
         SA.Apply(self.scrollTravel, {})
         self.scrollTravel:Hide()
+    else
+        -- Under lockdown its attributes can't change: it stays (inert, its
+        -- macro is [nocombat]) until combat ends, then goes (Codex, #60).
+        self.travelPendingClear = true
     end
 end
 
@@ -980,6 +1017,9 @@ function Roulette:ApplyPosition()
     if not self.root or InCombatLockdown() then
         return
     end
+    -- The picker is clamped to the screen on its own: moving the wheel under
+    -- it would part Travel's look from its secure hitbox (Codex, #60).
+    self:HideScrollPicker()
     local pos = ns.db.roulette
     self.root:ClearAllPoints()
     self.root:SetPoint(pos.point or "CENTER", UIParent, pos.point or "CENTER", pos.x or 0, pos.y or 0)
@@ -989,6 +1029,7 @@ function Roulette:ApplyScale()
     if not self.root or InCombatLockdown() then
         return
     end
+    self:HideScrollPicker() -- as for a move
     self.root:SetScale(tonumber(ns.db.uiScale) or 1)
 end
 
@@ -1034,6 +1075,10 @@ function Roulette:Initialize()
     end
     -- The game's answer to the scroll's Travel, when it refuses (#59).
     Events:Register("UI_ERROR_MESSAGE", function(_, _, message) Roulette:OnUIError(message) end)
+    -- The scroll's readiness follows its cooldown (Codex, #60).
+    Events:Register("BAG_UPDATE_COOLDOWN", function()
+        if Roulette.root then Roulette:RefreshScroll() end
+    end)
     for _, event in ipairs({ "SPELL_UPDATE_COOLDOWN", "BAG_UPDATE_COOLDOWN" }) do
         Events:Register(event, paint)
     end

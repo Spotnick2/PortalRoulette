@@ -112,7 +112,7 @@ local sounds, chat = #WoW.sounds, #WoW.chat
 picker.rows[2]:GetScript("OnClick")(picker.rows[2])
 eq(R.scrollSelected, KALEID.guid, "Kaleid is chosen, by GUID")
 check(picker.rows[2].check:IsShown() and not picker.rows[1].check:IsShown(), "the chosen row has the check")
-eq(travelMacro(), "/target party2\n/use [@party2] item:213548", "Travel targets Kaleid and uses the scroll on them")
+eq(travelMacro(), "/target [nocombat] party2\n/use [nocombat,@party2] item:213548", "Travel targets Kaleid and uses the scroll on them")
 eq(picker.travelLook.label:GetText(), "Travel to Kaleid", "Travel to Kaleid")
 eq(picker.live, true, "live")
 eq(#WoW.chat, chat, "picking printed nothing")
@@ -122,7 +122,7 @@ WoW.party = { KALEID, KARUZO }
 WoW.fire("GROUP_ROSTER_UPDATE")
 WoW.advance(0)
 eq(R.scrollSelected, KALEID.guid, "the choice survives a reorder")
-eq(travelMacro(), "/target party1\n/use [@party1] item:213548", "and Travel follows their new unit")
+eq(travelMacro(), "/target [nocombat] party1\n/use [nocombat,@party1] item:213548", "and Travel follows their new unit")
 check(picker.rows[1].check:IsShown(), "the check moved with them")
 -- Kaleid goes offline: Travel goes inert.
 KALEID.online = false
@@ -154,6 +154,19 @@ WoW.resting = true
 WoW.fire("PLAYER_UPDATE_RESTING")
 WoW.advance(0)
 check(travelMacro() ~= nil, "resting again: live")
+-- A cooldown starting is seen on its own event (Codex, #60), and the time
+-- left counts down; when it ends Travel is armed again, with no other refresh.
+WoW.cooldowns[SCROLL] = { WoW.now, 2 }
+WoW.fire("BAG_UPDATE_COOLDOWN")
+WoW.advance(0)
+check(picker.hint:GetText():find("^Ready in 0:0"), "the cooldown's event shows it: " .. tostring(picker.hint:GetText()))
+eq(travelMacro(), nil, "and Travel is inert at once")
+WoW.advance(1)
+check(picker.hint:GetText():find("^Ready in 0:01"), "the time left counts down: " .. tostring(picker.hint:GetText()))
+WoW.cooldowns[SCROLL] = nil
+WoW.advance(1.1)
+eq(picker.hint:GetText(), "Choose a party member", "the cooldown over: back to the hint")
+check(travelMacro() ~= nil, "and Travel armed again")
 -- A cooldown on the scroll: inert, with the time left.
 WoW.cooldowns[SCROLL] = { WoW.now - 10, 90 }
 refresh()
@@ -227,6 +240,16 @@ check(picker.rows[4]:IsShown(), "a full party fills them")
 local fullHeight = picker:GetHeight()
 check(fullHeight < 330, "the panel stays compact (" .. fullHeight .. ")")
 
+-- Moving or scaling the wheel closes the picker first, so Travel's hitbox
+-- never parts from its look (Codex, #60).
+check(picker:IsShown(), "open before the move")
+R:ApplyPosition()
+check(not picker:IsShown() and not travel:IsShown(), "a move closes the picker and Travel")
+node.button:GetScript("PostClick")(node.button, "LeftButton", false)
+R:ApplyScale()
+check(not picker:IsShown(), "a rescale closes it too")
+node.button:GetScript("PostClick")(node.button, "LeftButton", false)
+
 -- Closing the wheel closes the picker.
 R:Close()
 WoW.advance(1)
@@ -239,6 +262,39 @@ check(picker:IsShown(), "open before the fight")
 WoW.enterCombat()
 check(not picker:IsShown(), "combat closes the picker with the wheel")
 WoW.leaveCombat()
+WoW.advance(1)
+
+-- Lockdown already on when the wheel learns of the fight (another handler
+-- ran long): Travel can't be cleared then, but its macro is inert in combat,
+-- and it is cleared when combat ends (Codex, #60).
+H.slash("PORTALROULETTE", "")
+node.button:GetScript("PostClick")(node.button, "LeftButton", false)
+picker.rows[1]:GetScript("OnClick")(picker.rows[1])
+check(travelMacro() ~= nil, "armed before the fight")
+WoW.combat = true
+R:OnCombatStart()
+check(not picker:IsShown(), "lockdown: the picker goes")
+local armed = travelMacro()
+check(armed == nil or armed:find("[nocombat]", 1, true), "lockdown: whatever is left of Travel is inert in combat")
+WoW.combat = false
+WoW.fire("PLAYER_REGEN_ENABLED")
+WoW.advance(1)
+eq(travelMacro(), nil, "combat over: Travel is cleared")
+check(not travel:IsShown(), "and hidden")
+
+-- Preview changes close the picker; in preview Travel never looks live
+-- (Codex, #60).
+H.slash("PORTALROULETTE", "")
+node.button:GetScript("PostClick")(node.button, "LeftButton", false)
+picker.rows[1]:GetScript("OnClick")(picker.rows[1])
+R:SetPreview(true)
+check(not picker:IsShown(), "turning preview on closes the picker")
+node.button:GetScript("PostClick")(node.button, "LeftButton", false)
+picker.rows[1]:GetScript("OnClick")(picker.rows[1])
+eq(picker.live, false, "preview: Travel never looks live")
+R:SetPreview(false)
+check(not picker:IsShown(), "turning preview off closes it too")
+R:Close()
 WoW.advance(1)
 
 -- Preview: the picker opens, Travel never uses the scroll.

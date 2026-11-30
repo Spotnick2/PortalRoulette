@@ -96,7 +96,9 @@ end
 -- scroll on them as the cast's unit, so it works either way. The target is
 -- not switched back: the server may read it when the cast completes.
 function Scroll:TravelMacro(unit)
-    return "/target " .. unit .. "\n/use [@" .. unit .. "] item:" .. self.ITEM
+    -- [nocombat] on both lines: a Travel left armed under lockdown (its
+    -- attributes can't be cleared then) does nothing in combat (Codex, #60).
+    return "/target [nocombat] " .. unit .. "\n/use [nocombat,@" .. unit .. "] item:" .. self.ITEM
 end
 
 -- What the node and the picker show: a resolved-like table.
@@ -107,7 +109,7 @@ function Scroll:Resolve(preview)
     local members = self:Members()
     local r = {
         id = "scroll", kind = "utility", name = "Join party member",
-        count = count, members = members, icon = self:Icon(),
+        count = count, members = members, icon = self:Icon(), preview = preview and true or false,
     }
     if preview then
         r.state, r.usable = "ready", true
