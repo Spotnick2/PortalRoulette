@@ -169,6 +169,8 @@ local function build()
     a = cycle(panel, a, "launcherGlow", "Launcher glow", {
         { "blue", "Blue pulse" }, { "alert", "Spell alert (yellow)" }, { "off", "Off" } })
     a = stepper(panel, a, "launcherScale", "Launcher scale", 0.6, 2.0, 0.05, "%.2f")
+    a = cycle(panel, a, "actionBarCount", "Rune count on the action bar", {
+        { "off", "Off" }, { "teleport", "Rune of Teleportation" }, { "portal", "Rune of Portals" } })
 
     h = heading(panel, "Group broadcast", a, 0, -18)
     a = toggle(panel, h, "broadcastPortals", "Announce portals")

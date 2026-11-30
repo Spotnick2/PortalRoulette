@@ -172,6 +172,10 @@ local function onOptionChanged(key)
     elseif key == "showMinimapButton" then
         ns.Minimap:RefreshVisibility()
     end
+    -- The /pr macro's body follows the count option and the reagent state.
+    if key == "actionBarCount" or key == "reagentDisplay" then
+        ns.LauncherButton:RefreshExistingMacro()
+    end
     -- Both entry points off: say where the wheel still opens from.
     if (key == "showLauncher" or key == "showMinimapButton")
         and ns.db.showLauncher == false and ns.db.showMinimapButton == false then

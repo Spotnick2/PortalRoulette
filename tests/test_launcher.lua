@@ -74,16 +74,16 @@ eq(macro.icon, nativeIcon, "new macro uses a resolved native icon")
 eq(picked, 121, "new macro can be dragged")
 
 macro.body, macro.icon = "/say custom", 134414
-L:RefreshExistingMacroIcon()
+L:RefreshExistingMacro()
 eq(macro.icon, 134414, "login refresh leaves customized macros alone")
 macro.body = "/pr"
-L:RefreshExistingMacroIcon()
+L:RefreshExistingMacro()
 L:PickupLauncherMacro()
 eq(macro.icon, 134414, "login and drag preserve a manually chosen native icon")
 macro.icon = 0
 WoW.combat = true
 local before = edits
-L:RefreshExistingMacroIcon()
+L:RefreshExistingMacro()
 L:PickupLauncherMacro()
 eq(edits, before, "no macro edit in combat")
 WoW.combat = false
@@ -141,13 +141,13 @@ eq(ns.Minimap.object.icon, ns.Media.LAUNCHER_PORTAL, "minimap shares the portal 
 -- The client may hand the saved icon back in another spelling (case,
 -- slashes) or as the question mark: still repaired.
 macro = { name = "Portal Roulette", icon = "interface/addons/portalroulette/media/launcher/portal_256", body = "/pr" }
-L:RefreshExistingMacroIcon()
+L:RefreshExistingMacro()
 eq(macro.icon, nativeIcon, "a differently spelled addon icon path is repaired")
 macro.icon = 134400
-L:RefreshExistingMacroIcon()
+L:RefreshExistingMacro()
 eq(macro.icon, nativeIcon, "a question-mark icon on our /pr macro is repaired")
 macro.icon, macro.body = 134400, "/say mine"
-L:RefreshExistingMacroIcon()
+L:RefreshExistingMacro()
 eq(macro.icon, 134400, "someone else's macro body is never touched")
 
 -- Macros not loaded at login: the repair runs again on UPDATE_MACROS.
@@ -155,7 +155,7 @@ macro = { name = "Portal Roulette", icon = customIcon, body = "/pr" }
 local loaded = false
 local realIndex = GetMacroIndexByName
 GetMacroIndexByName = function() return loaded and realIndex() or 0 end
-L:RefreshExistingMacroIcon()
+L:RefreshExistingMacro()
 eq(macro.icon, customIcon, "nothing to repair before macros load")
 loaded = true
 WoW.fire("UPDATE_MACROS")
@@ -164,14 +164,64 @@ GetMacroIndexByName = realIndex
 
 -- The previous default (Portal: Stormwind's texture) upgrades to the new icon.
 macro = { name = "Portal Roulette", icon = 135748, body = "/pr" }
-L:RefreshExistingMacroIcon()
+L:RefreshExistingMacro()
 eq(macro.icon, nativeIcon, "the old default icon is upgraded")
+
+-- The rune count on the action bar (#52): "#show item:<rune>" above /pr,
+-- the icon kept (docs/FOREVER-PROBE.md, run 5).
+local TELEPORT_BODY, PORTAL_BODY = "#show item:17031\n/pr", "#show item:17032\n/pr"
+eq(ns.db.actionBarCount, "off", "the action-bar count is off by default")
+macro = { name = "Portal Roulette", icon = nativeIcon, body = "/pr" }
+ns.db.actionBarCount = "teleport"
+ns.Options.OnChanged("actionBarCount")
+eq(macro.body, TELEPORT_BODY, "teleport: the macro shows the Rune of Teleportation")
+eq(macro.icon, nativeIcon, "and keeps its icon")
+ns.db.actionBarCount = "portal"
+ns.Options.OnChanged("actionBarCount")
+eq(macro.body, PORTAL_BODY, "portal: the macro shows the Rune of Portals")
+before = edits
+L:RefreshExistingMacro()
+eq(edits, before, "a body already right is not edited again")
+-- Reagents free (the counts option on Hide, as the perk): plain /pr.
+ns.db.reagentDisplay = "hide"
+ns.Options.OnChanged("reagentDisplay")
+eq(macro.body, "/pr", "reagents free: no count on the bar")
+ns.db.reagentDisplay = "auto"
+ns.Options.OnChanged("reagentDisplay")
+eq(macro.body, PORTAL_BODY, "back to auto (unknown keeps the count): the count returns")
+-- The perk learned: SPELLS_CHANGED brings the body back to /pr.
+WoW.spells[1262636] = { name = "Reagent Economy", known = true }
+WoW.fire("SPELLS_CHANGED")
+eq(macro.body, "/pr", "the perk learned: the count goes")
+WoW.spells[1262636] = nil
+WoW.fire("SPELLS_CHANGED")
+eq(macro.body, PORTAL_BODY, "and comes back without it")
+-- In combat the change waits for its end.
+WoW.combat = true
+ns.db.actionBarCount = "teleport"
+ns.Options.OnChanged("actionBarCount")
+eq(macro.body, PORTAL_BODY, "no macro edit in combat")
+WoW.combat = false
+WoW.fire("PLAYER_REGEN_ENABLED")
+eq(macro.body, TELEPORT_BODY, "the deferred change runs after combat")
+-- A macro the player rewrote is never touched; dragging writes ours.
+macro.body = "#show item:17031\n/pr\n/say hi"
+L:RefreshExistingMacro()
+eq(macro.body, "#show item:17031\n/pr\n/say hi", "a player's own body is left alone")
+L:PickupLauncherMacro()
+eq(macro.body, TELEPORT_BODY, "dragging the launcher writes the chosen body")
+macro = nil
+L:PickupLauncherMacro()
+eq(macro.body, TELEPORT_BODY, "a new macro is created with the count")
+ns.db.actionBarCount = "off"
+ns.Options.OnChanged("actionBarCount")
+eq(macro.body, "/pr", "off: plain /pr again")
 
 -- A refused EditMacro never aborts the launcher.
 local realEdit = EditMacro
 EditMacro = function() error("refused") end
 macro = { name = "Portal Roulette", icon = customIcon, body = "/pr" }
-check(pcall(L.RefreshExistingMacroIcon, L), "a refused EditMacro is contained")
+check(pcall(L.RefreshExistingMacro, L), "a refused EditMacro is contained")
 EditMacro = realEdit
 -- Launcher glow styles. Without the spell-alert template the "alert" style
 -- falls back to the blue border; with it, Blizzard's alert plays on our own
