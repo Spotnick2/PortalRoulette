@@ -688,9 +688,7 @@ function Roulette:OnOrbEnter(orb)
     else
         lines[1] = "|cff999999No Hearthstone|r"
     end
-    self.info:SetHeight(lines[2] and 52 or 32)
-    self.info.line1:SetText(lines[1])
-    self.info.line2:SetText(lines[2] or "")
+    Panels.SetInfoText(self.info, lines)
     self.info:ClearAllPoints()
     self.info:SetPoint("LEFT", self.disc, "RIGHT", 12, 0)
     self.info:Show()
