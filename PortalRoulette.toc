@@ -27,6 +27,7 @@ Core\SecureAction.lua
 Data\Destinations.lua
 Data\Hearth.lua
 Data\Reagents.lua
+Data\Scroll.lua
 Core\CastTracker.lua
 UI\Skin.lua
 UI\Anim.lua

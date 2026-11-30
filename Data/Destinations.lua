@@ -45,8 +45,12 @@ Destinations.LIST = {
 -- Ironforge and Undercity -> ZoneIntroMusicTable -> SoundKitEntry, build
 -- 71139): one FileDataID, played on hover. Not the zone's ambient sets
 -- (ZoneMusic, 2 to 8 files each), which are the music between the themes.
--- Karazhan has no raid track or intro on Forever: the first file of Season of
--- Discovery's Karazhan Crypts music (owner's pick).
+-- Karazhan has no raid track, intro or ZoneMusic set on Forever. Two
+-- candidates are accepted but silent in game (owner, 71139): Season of
+-- Discovery's Karazhan Crypts file 6653571 and TBC's opera music 53569
+-- ("Zone-KarazhanOperaWalk"). It plays Deadwind Pass's music instead, the zone
+-- around the tower where Atiesh's portal lands: AreaTable 41 -> ZoneMusic 2
+-- "Zone-EvilForest", kit 2524, its first file (heard in game, owner).
 Destinations.MUSIC = {
     stormwind = 8180884,     -- intro 61 "Valley of Heroes", kit 2541
     ironforge = 8180963,     -- intro 341 "Ironforge City Intro", kit 7318
@@ -55,7 +59,11 @@ Destinations.MUSIC = {
     undercity = 8181009,     -- intro 281 "Undercity", kit 6080
     thunder_bluff = 8180995, -- intro 381 "Thunderbluff Intro", kit 7076
     dalaran = 8285946,       -- intro 1685 "Dalaran City Intro", kit 291657
-    karazhan = 6653571,      -- ZoneMusic 3098 "Karazhan Crypts - General - Walk", kit 280528
+    karazhan = 8180772,      -- Deadwind Pass: ZoneMusic 2 "Zone-EvilForest", kit 2524
+    -- The Scroll of Liminal Passage's node (#59): the owner's pick, an older
+    -- file no sound kit on Forever references, heard in game (owner, 71139).
+    -- Not every such file plays: 53569 was accepted but silent.
+    scroll = 53237,
 }
 
 -- Pick the spell to use from a candidate list.

@@ -139,6 +139,22 @@ function Node.Place(node, root, clock, radius)
     node.button:SetPoint("CENTER", root, "CENTER", x, y + Layout.DISC_Y)
 end
 
+-- The plate fits its label: never narrower than the bead's (size + 24), wider
+-- for a long one ("Join party member" ran past a bonus bead's 88 px, #59).
+local PLATE_PAD = 20
+function Node.FitPlate(node)
+    local fs = node.label
+    local width = 0
+    for _, method in ipairs({ "GetUnboundedStringWidth", "GetStringWidth" }) do
+        local fn = fs[method]
+        if type(fn) == "function" then
+            local ok, w = pcall(fn, fs)
+            if ok and type(w) == "number" and w > width then width = w end
+        end
+    end
+    node.plate:SetWidth(math.max(node.size + 24, math.ceil(width) + PLATE_PAD))
+end
+
 function Node.SetHover(node, on)
     node.hovered = on
     node.hoverTarget = on and 1 or 0
@@ -164,21 +180,28 @@ end
 --   state: { preview, reagentState, missingTeleport, missingPortal }
 function Node.Update(node, resolved, state)
     node.resolved = resolved
-    node.icon:SetTexture(ns.Destinations:GetIcon(resolved, false))
+    local utility = resolved.kind == "utility" -- the scroll's node (#59)
+    node.icon:SetTexture(utility and resolved.icon or ns.Destinations:GetIcon(resolved, false))
     node.label:SetText(resolved.name or "")
     node.sub:SetText(resolved.subtitle or "")
+    Node.FitPlate(node)
 
     local usable = resolved.teleportKnown or resolved.portalKnown
     if resolved.id == "karazhan" then
         usable = resolved.state == "ready"
+    elseif utility then
+        -- Dimmed only without scrolls: the other reasons are the caption's,
+        -- and the picker still opens to show them.
+        usable = resolved.state ~= "none"
     end
     node.icon:SetDesaturated(not usable)
     node.visual:SetAlpha(usable and 1 or 0.55)
 
-    local color = resolved.kind == "bonus" and ns.Colors.BONUS or ns.Colors.TELEPORT
+    local color = utility and ns.Colors.SCROLL or (resolved.kind == "bonus" and ns.Colors.BONUS or ns.Colors.TELEPORT)
     Skin:SetRimColor(node.glass, color[1], color[2], color[3], 0.45)
     node.color = color
     node.usable = usable or state.preview
+    node.quiet = utility -- the scroll's node: no idle catchlight (#59)
     Node.PaintGlow(node)
 
     local warn = state.reagentState ~= "free" and not state.preview
@@ -186,7 +209,9 @@ function Node.Update(node, resolved, state)
     node.pip:SetShown(warn and true or false)
 
     -- Portal cooldown (1 min) on the bead; teleports have none.
-    if resolved.portalKnown and resolved.portalID and resolved.id ~= "karazhan" then
+    if utility then
+        SA.ApplyItemCooldown(node.cooldown, ns.Scroll.ITEM) -- the scroll's own, if any
+    elseif resolved.portalKnown and resolved.portalID and resolved.id ~= "karazhan" then
         SA.ApplySpellCooldown(node.cooldown, resolved.portalID)
     else
         node.cooldown:Clear()
@@ -236,7 +261,9 @@ end
 --   opts: { preview, confirmTeleport (grouped: the teleport click asks
 --           first), swapped (the swapClicks option) }
 function Node.Actions(resolved, opts)
-    if not resolved or opts.preview then
+    -- The scroll's node casts nothing: a click opens the party picker, whose
+    -- Travel button uses the scroll (#59).
+    if not resolved or opts.preview or resolved.kind == "utility" then
         return {}
     end
     local actions = {}

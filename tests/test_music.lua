@@ -63,8 +63,11 @@ R:OnNodeLeave(ifg)
 R:OnNodeEnter(nodeFor("dalaran"))
 check(isOneOf(WoW.musicNow, MUSIC.dalaran), "Dalaran plays Dalaran's music")
 R:OnNodeLeave(nodeFor("dalaran"))
+-- Karazhan plays Deadwind Pass's music (its own candidates are silent on
+-- Forever).
+eq(MUSIC.karazhan, 8180772, "Karazhan: Deadwind Pass's music")
 R:OnNodeEnter(nodeFor("karazhan"))
-check(isOneOf(WoW.musicNow, MUSIC.karazhan), "Karazhan plays the Karazhan Crypts music")
+eq(WoW.musicNow, MUSIC.karazhan, "hovering Karazhan plays it")
 R:OnNodeLeave(nodeFor("karazhan"))
 
 -- The same theme on every hover: the city's signature, not a random file.

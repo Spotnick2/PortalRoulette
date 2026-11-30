@@ -249,3 +249,39 @@ The addon itself on the owner's Horde mage, with `/pr debug trace on`, no probe:
   8180995, Undercity 8181009 and Karazhan 6653571 (the first Karazhan Crypts file). The owner heard
   them, and `StopSound(handle, 600)` faded each one out on leave.
 - No Lua error (Bugsy).
+
+## Scroll of Liminal Passage (#59; build 71139, 2026-11-30)
+
+The addon itself on the owner's Horde mage, partied with their alt Karuzo, with `/pr debug trace on`:
+- **Travel teleported the mage to the chosen member.** The owner did the full teleport with
+  scrolls. The trace shows two Travels to Karuzo through `party1` (13:49:57 and 13:50:19). The
+  second ended in a loading screen (`forced exit: loading`).
+- So the Travel macro (`/target party1` + `/use [@party1] item:213548`) gives the server what it
+  needs. Which part it reads (the new target or the use's explicit unit) is not separated: the
+  macro sends both.
+- No Lua error from the scroll's node, picker or Travel (Bugsy: nothing after 12:40).
+- Not measured yet: the game's error texts when the other player isn't resting or is out of
+  reach, and any cooldown after a use.
+
+### Karazhan's music (#57, #60; build 71139, 2026-11-30)
+
+- Season of Discovery's Karazhan Crypts file 6653571 played as a sound (`willPlay true`, trace), but
+  the owner heard nothing over 4 s of hovering. It's ambient ("General - Walk"), probably with a
+  quiet opening.
+- TBC's Karazhan opera music, **FileDataID 53569** ("Zone-KarazhanOperaWalk"), has no SoundKitEntry
+  and no ZoneMusic set on Forever, but the client carries the file: `/run print(PlayMusic(53569))`
+  printed `true`, and `PlaySoundFile(53569, "Master")` printed `true` with a handle (owner,
+  14:12). It's now Karazhan's music.
+- **Update, same day:** in game, 53569 printed `true` but played nothing, and so did the Crypts
+  file. Both are accepted and silent. The files that do play are all Forever's own encodes (the city
+  intros, 818xxxx and 828xxxx). Karazhan has no music now: hovering it leaves the zone's music alone.
+- **Resolved:** from a silent start (`/console Sound_EnableAllSound 0` then `1`),
+  `PlaySoundFile(53569, "Master")` plays nothing. The music heard while testing ids was a leftover
+  sound from an earlier test. **Deadwind Pass's music, 8180772** (AreaTable 41 → ZoneMusic 2
+  "Zone-EvilForest", kit 2524, a Forever encode) plays, and so does Orgrimmar's 8181039. Karazhan
+  plays 8180772, the zone around the tower where Atiesh's portal lands.
+- Testing tip: `PlayMusic` is silent with the game's Music off, and a `PlaySoundFile` handle that
+  is never stopped keeps playing under the next test. Restart all sound between tests.
+- **The scroll's node** plays file 53237 on hover (the owner's pick). Like 53569, no sound kit on
+  Forever references it, but this one is heard in game (owner, 71139). So the older files vary:
+  53189 (Gnomeregan) and 53237 play, 53569 doesn't. Check each one by ear.

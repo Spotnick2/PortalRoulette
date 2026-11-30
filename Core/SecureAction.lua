@@ -55,7 +55,7 @@ function SA.Clear(button)
     return true
 end
 
--- actions = { [1] = { type = "spell", spell = 3561 }, [2] = { type = "item", item = "16" } }
+-- actions = { [1] = { type = "spell", spell = 3561 }, [2] = { type = "item", item = "16", unit = "party1" } }
 -- Index 1 is the left mouse button, 2 the right. Everything is cleared
 -- first, so a family set by an earlier state never lingers.
 function SA.Apply(button, actions)
@@ -71,6 +71,11 @@ function SA.Apply(button, actions)
             local payload = action[payloadKey]
             if payload ~= nil then
                 button:SetAttribute(payloadKey .. suffix, payload)
+            end
+            -- The unit an item or spell is used on (the scroll's party member,
+            -- #59): the secure action passes it on, the target stays as is.
+            if action.unit ~= nil then
+                button:SetAttribute("unit" .. suffix, action.unit)
             end
         end
     end
