@@ -163,6 +163,10 @@ eq(R.strip.hint:GetText(), "Left-click: Portal  ·  Right-click: Teleport", "swa
 R:OnNodeEnter(sw)
 check(R.info.line1:GetText():find("Right%-click"), "swapped: the teleport line says right-click")
 check(R.info.line2:GetText():find("Left%-click"), "swapped: the portal line says left-click")
+-- The pill fits its longer line (the rune count once overflowed 250 px).
+local longest = math.max(R.info.line1:GetStringWidth(), R.info.line2:GetStringWidth())
+check(R.info:GetWidth() >= math.min(440, longest + 24), "the info pill is as wide as its longer line")
+check(R.info:GetWidth() >= 250 and R.info:GetWidth() <= 440, "within 250 and 440 px")
 R:OnNodeLeave(sw)
 eq(ns.Node.ModeOf("LeftButton"), ns.Mode.PORTAL, "swapped: the left button is the portal")
 eq(ns.Node.ModeOf("RightButton"), ns.Mode.TELEPORT, "swapped: the right button is the teleport")

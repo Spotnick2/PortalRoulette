@@ -406,11 +406,28 @@ local function hex(color)
 end
 
 -- Show the pill for `node` (side-aware) with its two action lines.
+-- The pill's width: its longer line's own width (the reagent count on the
+-- portal line made it overflow 250 px), between INFO_MIN_W and INFO_MAX_W.
+local INFO_MIN_W, INFO_MAX_W, INFO_PAD = 250, 440, 24
+-- The larger of the unbounded width (not clipped by the anchors) and the
+-- rendered one.
+local function textWidth(fs)
+    local widest = 0
+    for _, method in ipairs({ "GetUnboundedStringWidth", "GetStringWidth" }) do
+        local fn = fs[method]
+        local ok, w = false, nil
+        if type(fn) == "function" then ok, w = pcall(fn, fs) end
+        if ok and type(w) == "number" and w > widest then widest = w end
+    end
+    return widest
+end
+
 function Panels.ShowInfo(pill, node, discCenter, lines)
     pill.line1:SetText(lines[1] or "")
     pill.line2:SetText(lines[2] or "")
     local h = (lines[2] and lines[2] ~= "") and 52 or 32
-    pill:SetHeight(h)
+    local w = math.max(textWidth(pill.line1), textWidth(pill.line2)) + INFO_PAD + 2
+    pill:SetSize(math.max(INFO_MIN_W, math.min(INFO_MAX_W, math.ceil(w))), h)
     pill:ClearAllPoints()
     local side = Layout.Side(node.clock or 0)
     if side == "LEFT" then
