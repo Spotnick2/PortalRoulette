@@ -45,11 +45,12 @@ Destinations.LIST = {
 -- Ironforge and Undercity -> ZoneIntroMusicTable -> SoundKitEntry, build
 -- 71139): one FileDataID, played on hover. Not the zone's ambient sets
 -- (ZoneMusic, 2 to 8 files each), which are the music between the themes.
--- Karazhan has no raid track, intro or ZoneMusic set on Forever: TBC's
--- Karazhan opera music ("Zone-KarazhanOperaWalk"), FileDataID 53569, which no
--- sound kit references but the client still carries: PlayMusic and
--- PlaySoundFile both accepted it in game (owner, 71139). The Crypts file used
--- before (6653571) played but sounded silent: an ambient opening.
+-- Karazhan has none: no raid track, intro or ZoneMusic set on Forever, and
+-- the two candidates tried in game (owner, 71139) are accepted but silent:
+-- Season of Discovery's Karazhan Crypts file 6653571 and TBC's opera music
+-- 53569 ("Zone-KarazhanOperaWalk"; PlayMusic and PlaySoundFile both return
+-- true). A silent track would still silence the zone's music, so hovering
+-- Karazhan plays nothing and leaves the zone's music alone.
 Destinations.MUSIC = {
     stormwind = 8180884,     -- intro 61 "Valley of Heroes", kit 2541
     ironforge = 8180963,     -- intro 341 "Ironforge City Intro", kit 7318
@@ -58,7 +59,6 @@ Destinations.MUSIC = {
     undercity = 8181009,     -- intro 281 "Undercity", kit 6080
     thunder_bluff = 8180995, -- intro 381 "Thunderbluff Intro", kit 7076
     dalaran = 8285946,       -- intro 1685 "Dalaran City Intro", kit 291657
-    karazhan = 53569,        -- TBC "Zone-KarazhanOperaWalk" (no kit on Forever; played in game)
 }
 
 -- Pick the spell to use from a candidate list.

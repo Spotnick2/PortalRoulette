@@ -272,3 +272,6 @@ The addon itself on the owner's Horde mage, partied with their alt Karuzo, with 
   and no ZoneMusic set on Forever, but the client carries the file: `/run print(PlayMusic(53569))`
   printed `true`, and `PlaySoundFile(53569, "Master")` printed `true` with a handle (owner,
   14:12). It's now Karazhan's music.
+- **Update, same day:** in game, 53569 printed `true` but played nothing, and so did the Crypts
+  file. Both are accepted and silent. The files that do play are all Forever's own encodes (the city
+  intros, 818xxxx and 828xxxx). Karazhan has no music now: hovering it leaves the zone's music alone.
