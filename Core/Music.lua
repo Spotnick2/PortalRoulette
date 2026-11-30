@@ -79,9 +79,25 @@ function Music:Play(id)
     local ok, willPlay = pcall(PlayMusic, file)
     trace("music " .. tostring(id) .. " " .. file .. ": "
         .. (ok and ("willPlay " .. tostring(willPlay)) or ("THREW " .. tostring(willPlay))))
-    if not ok then return false end
+    -- A refusal (an explicit false) is not ours: nothing to stop or replay
+    -- later, and StopMusic must never touch music we didn't start (Codex, #58).
+    if not ok or willPlay == false then return false end
     self.playing, self.city = file, id
     return true
+end
+
+-- The game's Music setting changed while a city is hovered: play it again
+-- the way the setting now calls for (as music, or as the fallback's sound),
+-- without waiting for the next hover (Codex, #58).
+function Music:OnMusicSettingChanged()
+    local id = self.city
+    if not id then return end
+    local asSound = self:AsSound()
+    if (asSound and self.handle) or (not asSound and not self.handle) then
+        return -- already played the right way
+    end
+    self:Stop()
+    self:Play(id)
 end
 
 -- Left the bead, the wheel closed, combat, or muted: the zone's music back.
@@ -119,4 +135,10 @@ function Music:Initialize()
     for _, event in ipairs({ "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA" }) do
         Events:Register(event, reassert)
     end
+    -- The Toggle Music binding or the sound options, mid-hover.
+    Events:Register("CVAR_UPDATE", function(_, cvar)
+        if type(cvar) == "string" and cvar:lower() == "sound_enablemusic" then
+            Music:OnMusicSettingChanged()
+        end
+    end)
 end

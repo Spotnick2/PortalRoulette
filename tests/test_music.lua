@@ -185,6 +185,50 @@ for _, text in ipairs({ "City music on hover", "Even with the game's music off" 
 end
 PortalRouletteOptions:Hide()
 
+-- A refused track is not ours: leaving never calls StopMusic, and a zone
+-- event never replays it (Codex, #58).
+H.slash("PORTALROULETTE", "")
+WoW.musicRefused = true
+R:OnNodeEnter(sw)
+eq(ns.Music.playing, nil, "a refused track is not recorded as ours")
+stops = WoW.musicStops
+local calls = #WoW.music
+WoW.fire("ZONE_CHANGED")
+eq(#WoW.music, calls, "a refused track is never replayed")
+R:OnNodeLeave(sw)
+eq(WoW.musicStops, stops, "leaving after a refusal never calls StopMusic")
+WoW.musicRefused = false
+
+-- The game's Music setting changes mid-hover (the Toggle Music binding):
+-- with the fallback on, the track moves between music and sound at once.
+ns.db.cityMusicAlways = true
+WoW.cvars.Sound_EnableMusic = "1"
+R:OnNodeEnter(sw)
+eq(WoW.musicNow, MUSIC.stormwind, "music on: PlayMusic")
+eq(ns.Music.handle, nil, "no sound handle")
+stops = WoW.musicStops
+WoW.cvars.Sound_EnableMusic = "0"
+WoW.fire("CVAR_UPDATE", "Sound_EnableMusic", "0")
+check(ns.Music.handle ~= nil, "music turned off mid-hover: the theme carries on as a sound")
+eq(WoW.sounds[#WoW.sounds], MUSIC.stormwind, "the same theme")
+eq(WoW.musicStops, stops + 1, "the music path is stopped (it was ours)")
+local soundHandle = ns.Music.handle
+WoW.cvars.Sound_EnableMusic = "1"
+WoW.fire("CVAR_UPDATE", "Sound_EnableMusic", "1")
+eq(ns.Music.handle, nil, "music back on mid-hover: off the effects channel")
+eq(WoW.musicNow, MUSIC.stormwind, "and back on the music path")
+local lastStop = WoW.stoppedSounds[#WoW.stoppedSounds]
+check(lastStop and lastStop[1] == soundHandle, "the sound was faded out")
+local before2 = #WoW.music
+WoW.fire("CVAR_UPDATE", "Sound_MusicVolume", "0.5")
+eq(#WoW.music, before2, "another CVar changes nothing")
+R:OnNodeLeave(sw)
+WoW.fire("CVAR_UPDATE", "Sound_EnableMusic", "1")
+eq(ns.Music.playing, nil, "nothing hovered: a change starts nothing")
+ns.db.cityMusicAlways = false
+R:Close()
+WoW.advance(1)
+
 -- Nothing of it reaches chat.
 local chat = { unpack(WoW.chat) } -- a snapshot: a failed check prints to chat
 for _, line in ipairs(chat) do
