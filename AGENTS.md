@@ -105,7 +105,7 @@ the dev probe (`Tools/PortalRouletteProbe`, `/fp pr`) before code relies on it.
     (`Destinations.MUSIC`: one FileDataID each, from the 71139 IntroSound / ZoneIntroMusicTable
     tables); leaving the bead, closing the wheel or combat hands the zone's music back. Gnomesweeper's
     recipe: `PlayMusic(fileID)`, `StopMusic()` only for music we started, replayed on zone events.
-    Karazhan has none (its candidates play silent on Forever). The note by the gear mutes it (greyed
+    Karazhan plays Deadwind Pass's (its own candidates are silent on Forever). The note by the gear mutes it (greyed
     under a red slash), as does the options page. With the
     game's music off, `cityMusicAlways` (off by default) plays it as a sound instead
     (`PlaySoundFile` on the addon's channel, faded out by its handle).

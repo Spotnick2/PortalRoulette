@@ -30,7 +30,7 @@ local function isOneOf(file, want) return file == want end
 -- Every destination has its theme, one FileDataID each, all different.
 local seenFiles = {}
 for _, id in ipairs({ "stormwind", "ironforge", "darnassus", "orgrimmar", "undercity", "thunder_bluff",
-    "dalaran" }) do
+    "dalaran", "karazhan" }) do
     check(type(MUSIC[id]) == "number" and MUSIC[id] > 0, id .. " has its theme")
     check(not seenFiles[MUSIC[id]], id .. ": its own file")
     seenFiles[MUSIC[id]] = true
@@ -63,14 +63,11 @@ R:OnNodeLeave(ifg)
 R:OnNodeEnter(nodeFor("dalaran"))
 check(isOneOf(WoW.musicNow, MUSIC.dalaran), "Dalaran plays Dalaran's music")
 R:OnNodeLeave(nodeFor("dalaran"))
--- Karazhan has no music on Forever (its candidates are accepted but silent):
--- hovering it plays nothing and leaves the zone's music alone, and it stops
--- a city's music the pointer came from.
-eq(MUSIC.karazhan, nil, "Karazhan has no music")
-local calls, stopsBefore = #WoW.music, WoW.musicStops
+-- Karazhan plays Deadwind Pass's music (its own candidates are silent on
+-- Forever).
+eq(MUSIC.karazhan, 8180772, "Karazhan: Deadwind Pass's music")
 R:OnNodeEnter(nodeFor("karazhan"))
-eq(#WoW.music, calls, "hovering Karazhan plays nothing")
-eq(WoW.musicStops, stopsBefore, "and touches nothing it didn't start")
+eq(WoW.musicNow, MUSIC.karazhan, "hovering Karazhan plays it")
 R:OnNodeLeave(nodeFor("karazhan"))
 
 -- The same theme on every hover: the city's signature, not a random file.

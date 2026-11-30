@@ -275,3 +275,10 @@ The addon itself on the owner's Horde mage, partied with their alt Karuzo, with 
 - **Update, same day:** in game, 53569 printed `true` but played nothing, and so did the Crypts
   file. Both are accepted and silent. The files that do play are all Forever's own encodes (the city
   intros, 818xxxx and 828xxxx). Karazhan has no music now: hovering it leaves the zone's music alone.
+- **Resolved:** from a silent start (`/console Sound_EnableAllSound 0` then `1`),
+  `PlaySoundFile(53569, "Master")` plays nothing. The music heard while testing ids was a leftover
+  sound from an earlier test. **Deadwind Pass's music, 8180772** (AreaTable 41 → ZoneMusic 2
+  "Zone-EvilForest", kit 2524, a Forever encode) plays, and so does Orgrimmar's 8181039. Karazhan
+  plays 8180772, the zone around the tower where Atiesh's portal lands.
+- Testing tip: `PlayMusic` is silent with the game's Music off, and a `PlaySoundFile` handle that
+  is never stopped keeps playing under the next test. Restart all sound between tests.
