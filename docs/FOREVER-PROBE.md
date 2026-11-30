@@ -19,7 +19,7 @@ The probe is a module of ForeverProbe, the shared probe host (`..\ForeverProbe`,
    `WTF\Account\<ACCOUNT>\SavedVariables\`, so nothing needs sending:
    - `PortalRouletteProbe.lua`: `log` (every line, the `STEP` lines included) and each run's own
      lines, in the format the results below were read from (`core`, `tips`, `traits`, `secure`,
-     `combat`, `gfx`, `popup`, `persist`, `reagentbag`, `reagenteconomy`, `scan`, `logins`, ...);
+     `combat`, `gfx`, `popup`, `persist`, `reagentbag`, `reagenteconomy`, `macrocount_*`, `scan`, `logins`, ...);
    - `ForeverProbe.lua`: `steps.records` (each procedure's results and notes), the screenshots,
      and the blocked actions in the host's `log`.
 
@@ -35,6 +35,7 @@ The probe is a module of ForeverProbe, the shared probe host (`..\ForeverProbe`,
 | 8 | `/fp steps pr persist` | Writes the camera CVar markers, asks for a **full exit** and relaunch, reads them back at login (PASS = they persisted), then restores them. |
 | 9 | `/fp steps pr reagentbag` | Asks for one Rune of Teleportation in the **reagent bag**, then reads the count and every bag. PASS = `GetItemCount` includes the reagent bag. |
 | 10 | `/fp steps pr talent` | Asks for the talent or perk that removes reagent costs (its name in the Note box) and whether it is learned, then records the talent tree and which Reagent Economy spell ID is known. |
+| 11 | `/fp steps pr macrocount` | #52: makes a test character macro "PR Probe Count" (`#show item:17031` above `/pr`, the launcher's icon) and puts it on the cursor for an action bar. Then it reads what the bar shows (`C_ActionBar.GetActionDisplayCount`, texture, usable) for the teleport rune, the portal rune, an item carried none of, and plain `/pr`, with a screenshot and a question for each, and deletes the macro. Results: `macrocount_<variant>`. |
 
 The one-off commands are also there: `/fp pr secure` and `/fp pr gfx` (show or hide the panels),
 `/fp pr spell <id>`, `/fp pr item <id>`, `/fp pr traits`, `/fp pr popup`, `/fp pr cvarmark` /
@@ -215,3 +216,24 @@ release to 0.6 s after, so quick clicks on neighbouring buttons share them:
 checks PASS (CVar to 0, combat tests, CVar back to 1). The seven casting cases gave 2 edges and 1
 cast each (the ActionButtonUseKeyDown = 0 row); the `type2` button's left-click, the toy and
 `item1="16"` gave 0 casts.
+
+## Run 5: a rune count on the launcher macro (#52; build 71139, 2026-11-30)
+
+`/fp steps pr macrocount`, level-44 Horde mage, 9 Runes of Teleportation and 5 Runes of Portals.
+All 17 steps done, both checks PASS. A character macro with the launcher's icon (5929586) and
+`#show item:<id>` above `/pr`, on a Blizzard action bar:
+
+| Body | Texture | `GetActionDisplayCount` | `IsUsableAction` | Seen in game |
+|---|---|---|---|---|
+| `#show item:17031` + `/pr` | 5929586 | "9" | true, false | **our icon with "9"**; the wheel opens |
+| `#show item:17032` + `/pr` | 5929586 | "5" | true, false | our icon with "5" |
+| `#show item:5140` + `/pr` (none carried) | 5929586 | "0" | **false**, false | **greyed out**, "0"; a click **still opens the wheel** |
+| `/pr` | 5929586 | "" | true, false | as today |
+
+- **The macro keeps its own icon.** The `#show` item gives the count, not the texture.
+- `IsItemAction` and `IsStackableAction` are true with `#show`, `IsConsumableAction` false;
+  `GetMacroItem` names the item.
+- **The count follows the bags at once:** a Rune of Teleportation bought with the button on the
+  bar changed its number straight away.
+- **The tooltip is the macro's name** ("PR Probe Count"), not the item's.
+- **At 0 the button greys out**, as a spell lacking its reagent does, but the macro still runs.

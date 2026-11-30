@@ -5,6 +5,18 @@ ns.LauncherButton = LauncherButton
 
 local MACRO_NAME = "Portal Roulette"
 local MACRO_BODY = "/pr"
+-- The actionBarCount option (#52): "#show item:<rune>" above /pr puts that
+-- rune's count on the action button, and the macro keeps its own icon
+-- (docs/FOREVER-PROBE.md, run 5). At 0 runes the button greys out but still
+-- opens the wheel, like a spell missing its reagent (owner, 2026-11-30).
+local COUNT_BODIES = {
+    teleport = "#show item:" .. ns.Constants.ITEM_RUNE_TELEPORTATION .. "\n" .. MACRO_BODY,
+    portal = "#show item:" .. ns.Constants.ITEM_RUNE_PORTALS .. "\n" .. MACRO_BODY,
+}
+-- Every body this addon writes: only these are ever rewritten.
+local function isOurBody(body)
+    return body == MACRO_BODY or body == COUNT_BODIES.teleport or body == COUNT_BODIES.portal
+end
 -- Macro pickup needs a client-resolved icon. The custom TGA is valid on our
 -- own textures but leaves the macro icon unset on Forever (owner test).
 -- The macro icon: a Forever client icon (file ID; macro icons cannot be
@@ -51,6 +63,17 @@ end
 
 function LauncherButton:GetDesiredMacroIcon()
     return MACRO_ICON
+end
+
+-- The body for the actionBarCount option: plain /pr when it is off, or
+-- while reagents are free (the perk, or the reagent counts option on Hide),
+-- as the strip hides its counts then. "Unknown" keeps the count.
+function LauncherButton:GetDesiredMacroBody()
+    local body = COUNT_BODIES[ns.db and ns.db.actionBarCount]
+    if not body or ns.Reagents:State() == "free" then
+        return MACRO_BODY
+    end
+    return body
 end
 
 -- An icon that needs replacing: none, an invalid ID, the question mark
@@ -154,34 +177,45 @@ function LauncherButton:RegisterActionBarEvents()
     end
 
     local eventFrame = CreateFrame("Frame")
-    ns.API.RegisterEvents(eventFrame, "PLAYER_ENTERING_WORLD", "ACTIONBAR_SLOT_CHANGED", "UPDATE_MACROS", "PLAYER_REGEN_ENABLED")
+    ns.API.RegisterEvents(eventFrame, "PLAYER_ENTERING_WORLD", "ACTIONBAR_SLOT_CHANGED", "UPDATE_MACROS",
+        "PLAYER_REGEN_ENABLED", "SPELLS_CHANGED", "TRAIT_CONFIG_UPDATED")
     eventFrame:SetScript("OnEvent", function(_, event)
-        -- Macros may not be loaded at login: retry the icon repair once they
-        -- are, and after combat if it was deferred.
-        if event == "UPDATE_MACROS" or event == "PLAYER_ENTERING_WORLD"
-            or (event == "PLAYER_REGEN_ENABLED" and LauncherButton.pendingMacroIcon) then
-            LauncherButton:RefreshExistingMacroIcon()
+        -- Macros may not be loaded at login: retry the repair once they are,
+        -- and after combat if it was deferred. The reagent-free perk can come
+        -- or go (SPELLS_CHANGED, TRAIT_CONFIG_UPDATED): the body follows it.
+        if event == "UPDATE_MACROS" or event == "PLAYER_ENTERING_WORLD" or event == "SPELLS_CHANGED"
+            or event == "TRAIT_CONFIG_UPDATED"
+            or (event == "PLAYER_REGEN_ENABLED" and LauncherButton.pendingMacroRefresh) then
+            LauncherButton:RefreshExistingMacro()
         end
-        LauncherButton:ScheduleVisibilityRefresh()
+        if event ~= "SPELLS_CHANGED" and event ~= "TRAIT_CONFIG_UPDATED" then
+            LauncherButton:ScheduleVisibilityRefresh()
+        end
     end)
     self.eventFrame = eventFrame
 end
 
 -- Repair our previously exported custom icon once, preserving user-selected
--- icons and macro bodies. Defer writes until out of combat.
-function LauncherButton:RefreshExistingMacroIcon()
+-- icons, and keep the body on the actionBarCount option. Only a body this
+-- addon wrote is touched; a macro the player rewrote is left alone. Writes
+-- wait until out of combat.
+function LauncherButton:RefreshExistingMacro()
     if InCombatLockdown() then
-        self.pendingMacroIcon = true
+        self.pendingMacroRefresh = true
         return
     end
-    self.pendingMacroIcon = nil
+    self.pendingMacroRefresh = nil
     if type(GetMacroIndexByName) ~= "function" or type(GetMacroInfo) ~= "function" then return end
     local index = GetMacroIndexByName(MACRO_NAME)
     if not index or index == 0 then return end
     local name, icon, body = GetMacroInfo(index)
-    if name == MACRO_NAME and body == MACRO_BODY and needsMacroIcon(icon) then
+    if name ~= MACRO_NAME or not isOurBody(body) then return end
+    local newIcon = needsMacroIcon(icon) and self:GetDesiredMacroIcon() or nil
+    local desired = self:GetDesiredMacroBody()
+    local newBody = body ~= desired and desired or nil
+    if (newIcon or newBody) and type(EditMacro) == "function" then
         -- Guarded: a refused edit must not abort the launcher's setup.
-        if type(EditMacro) == "function" then pcall(EditMacro, index, nil, self:GetDesiredMacroIcon()) end
+        pcall(EditMacro, index, nil, newIcon, newBody)
     end
 end
 
@@ -194,13 +228,14 @@ function LauncherButton:CreateOrUpdateMacro()
     end
 
     local desiredIcon = self:GetDesiredMacroIcon()
+    local desiredBody = self:GetDesiredMacroBody()
     local macroIndex = GetMacroIndexByName(MACRO_NAME)
     if not macroIndex or macroIndex == 0 then
         if type(CreateMacro) ~= "function" then
             return nil, "api"
         end
 
-        local ok, index = pcall(CreateMacro, MACRO_NAME, desiredIcon, MACRO_BODY, true)
+        local ok, index = pcall(CreateMacro, MACRO_NAME, desiredIcon, desiredBody, true)
         macroIndex = ok and index or nil
         if not macroIndex or macroIndex == 0 then
             ns.Print("Unable to create character macro '" .. MACRO_NAME .. "'. Macro slots may be full. Create it manually with body '/pr'.")
@@ -209,10 +244,10 @@ function LauncherButton:CreateOrUpdateMacro()
     elseif type(EditMacro) == "function" then
         local _, icon, body = GetMacroInfo(macroIndex)
         local repairIcon = needsMacroIcon(icon)
-        if repairIcon or body ~= MACRO_BODY then
+        if repairIcon or body ~= desiredBody then
             -- FrameXML uses four arguments and retains the returned index:
             -- editing can reorder macros. Never infer a bank from its count.
-            local ok, index = pcall(EditMacro, macroIndex, nil, repairIcon and desiredIcon or nil, MACRO_BODY)
+            local ok, index = pcall(EditMacro, macroIndex, nil, repairIcon and desiredIcon or nil, desiredBody)
             if not ok then
                 ns.Print("Unable to update the launcher macro: " .. tostring(index))
                 return nil, "reported"
@@ -625,7 +660,7 @@ function LauncherButton:Initialize()
     end
     self:Create()
     self:RegisterActionBarEvents()
-    self:RefreshExistingMacroIcon()
+    self:RefreshExistingMacro()
     self:ApplySettings()
     self:RefreshVisibility()
 end
