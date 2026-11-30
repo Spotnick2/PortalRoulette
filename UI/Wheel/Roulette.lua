@@ -793,7 +793,7 @@ function Roulette:OnNodeEnter(node)
         lines[2] = resolved.reason and ("|cffbbbbbb" .. resolved.reason .. "|r") or ("|cffbbbbbb" .. resolved.subtitle .. "|r")
         Panels.ShowInfo(self.info, node, self.disc, lines)
         if ns.Sound then ns.Sound:Play("NodeHover") end
-        ns.Music:Stop()
+        if self.open then ns.Music:Play(resolved.id) end -- its own music (#59)
         return
     end
     local lines = {}

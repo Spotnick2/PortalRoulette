@@ -78,10 +78,12 @@ check(not node.sparkle.group:IsPlaying(), "and none plays")
 eq(node.button:GetAttribute("type1"), nil, "the node never uses the scroll")
 eq(node.button:GetAttribute("type2"), nil, "nor on a right click")
 
--- Hover: what a click does.
+-- Hover: what a click does, and its music (the owner's pick).
 R:OnNodeEnter(node)
 check(R.info.line1:GetText():find("Click: choose a party member", 1, true), "hover: the click's meaning")
+eq(WoW.musicNow, 53237, "hover: the scroll's music")
 R:OnNodeLeave(node)
+eq(WoW.musicNow, nil, "leaving it hands the zone's music back")
 
 -- Click: the picker opens, one row per other party member.
 node.button:GetScript("PostClick")(node.button, "LeftButton", false)
