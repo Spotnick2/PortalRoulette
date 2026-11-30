@@ -84,6 +84,16 @@ the dev probe (`Tools/PortalRouletteProbe`, `/fp pr`) before code relies on it.
   - **Karazhan** (Atiesh only) is a satellite outside the disc at about 4 o'clock, linked to the
     rim, as in TBC. Its link reads as the extension of a capital's spoke: for the Horde it is on
     Undercity's ray. A hidden bonus leaves its place empty.
+  - **Scroll of Liminal Passage** (#59, `Data/Scroll.lua`): a satellite at 8 o'clock outside the
+    rim (mirroring Karazhan; on Thunder Bluff's ray for the Horde), item 213548's icon, a quiet teal
+    link (level 0, no comets), "Join party member" and the count or why it can't be used (no
+    scrolls: dimmed; not in a party; not resting; cooldown). A click toggles a glass party picker
+    (rows of party1-4 by GUID, class icon and colour, offline greyed); picking uses nothing. Only the
+    secure **Travel** button (on the root, laid over the picker's look, written out of combat) uses
+    it: `/target partyN` + `/use [@partyN] item:213548`. Spell 434752 is a Dummy aimed at the caster,
+    so the server picks the member (the owner expects the current target): the macro covers both
+    readings and never switches the target back. No API tells another player's resting state: the
+    picker states the requirement and the game checks.
   - **Center:** a smart hearth orb (Hearthstone, then Crumbling Hearthstone, then owned hearth toys)
     with a cooldown arc and the bind location.
   - **Reagent strip** under the disc: Rune of Teleportation and Rune of Portals counts (reagent bag

@@ -30,7 +30,7 @@ local function nodeFor(id)
 end
 
 local secure = H.framesWithTemplate("SecureActionButtonTemplate")
-eq(#secure, 6, "5 node slots + the hearth orb")
+eq(#secure, 8, "6 node slots (the scroll's too), the hearth orb, the scroll's Travel")
 local FAMILIES = { "type", "spell", "item", "toy", "macro", "macrotext" }
 local function executable(button)
     for _, f in ipairs(FAMILIES) do

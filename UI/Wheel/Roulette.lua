@@ -42,17 +42,21 @@ local LAYOUTS = {
         bonus = {
             dalaran = { clock = 9, radius = "NODE_RADIUS" },
             karazhan = { clock = 4, radius = "OUTER_RADIUS", outer = true },
+            scroll = { clock = 8, radius = "OUTER_RADIUS", outer = true },
         },
     },
     [ns.Constants.FACTION_HORDE] = {
         capitals = { 12, 4, 8 },
         bonus = {
             karazhan = { clock = 4, radius = "OUTER_RADIUS", outer = true },
+            scroll = { clock = 8, radius = "OUTER_RADIUS", outer = true },
         },
     },
 }
+-- The Scroll of Liminal Passage's node (#59) mirrors Karazhan at the lower
+-- left, at 8 o'clock outside the rim: on Thunder Bluff's ray for the Horde.
 local CAPITALS = 3
-local BONUS_IDS = { "dalaran", "karazhan" }
+local BONUS_IDS = { "dalaran", "karazhan", "scroll" }
 Roulette.LAYOUTS = LAYOUTS
 
 local function printf(msg)
@@ -111,7 +115,8 @@ function Roulette:Create()
     previewChip:Hide()
     self.previewChip = previewChip
 
-    -- Node slots, created once: 3 capitals + 2 bonus. Where they sit is the
+    -- Node slots, created once: 3 capitals + 3 bonus (Dalaran, Karazhan, the
+    -- scroll). Where they sit is the
     -- faction's layout (ApplyLayout).
     for i = 1, CAPITALS do
         self.slots[i] = Node.Create(root, i, Layout.NODE)
@@ -123,6 +128,21 @@ function Roulette:Create()
         self.bonusSlots[id] = node
     end
     self:ApplyLayout(ns.Destinations:GetPlayerFaction())
+
+    -- The scroll's party picker (#59), on the stationary root, and its secure
+    -- Travel button laid over the picker's Travel look (as the confirmation's
+    -- Yes): only that button uses the scroll.
+    self.scrollPicker = Panels.CreateScrollPicker(root,
+        function(guid) Roulette:PickMember(guid) end,
+        function() Roulette:HideScrollPicker() end)
+    local travel = SA.Create(root, "PortalRouletteScrollTravel")
+    travel:SetFrameLevel(self.scrollPicker:GetFrameLevel() + 20)
+    travel:SetScript("PostClick", function(_, mouseButton, down)
+        if down or mouseButton ~= "LeftButton" then return end
+        Roulette:OnTravelClick()
+    end)
+    travel:Hide()
+    self.scrollTravel = travel
 
     self.openAnim = Anim.Appear(stage, 0.35, 0.7)
     self.closeAnim = Anim.Disappear(stage, 0.18, 0.9)
@@ -239,6 +259,14 @@ function Roulette:Resolve()
     for id, node in pairs(self.bonusSlots) do
         self.assigned[node] = node.placed and bonus[id] or nil
     end
+    -- The scroll's node: what the API can tell (Data/Scroll.lua). The chosen
+    -- member is kept by GUID, and dropped when they leave the party.
+    self.scroll = ns.Scroll:Resolve(self.preview)
+    local scrollNode = self.bonusSlots.scroll
+    self.assigned[scrollNode] = scrollNode.placed and self.scroll or nil
+    if self.scrollSelected and not ns.Scroll:UnitOf(self.scrollSelected, self.scroll.members) then
+        self.scrollSelected = nil
+    end
 
     local spellIDs = {}
     for _, r in ipairs(list) do
@@ -279,6 +307,25 @@ function Roulette:SyncSecure()
         end
         SA.Apply(self.confirm.yes, actions)
     end
+    -- Travel: only while the picker is up, with scrolls, the player resting
+    -- and a member chosen and online. It targets the member and uses the
+    -- scroll on them (Scroll:TravelMacro). Never in preview.
+    if self.scrollTravel then
+        local picker = self.scrollPicker
+        local actions = {}
+        local r = self.scroll
+        if not preview and picker:IsShown() and r and r.state == "ready" then
+            local unit, m = ns.Scroll:UnitOf(self.scrollSelected, r.members)
+            if unit and m.online then
+                actions[1] = { type = "macro", macrotext = ns.Scroll:TravelMacro(unit) }
+            end
+        end
+        SA.Apply(self.scrollTravel, actions)
+        if picker:IsShown() then
+            Panels.AlignSecure(self.scrollTravel, picker.travelLook, self.root)
+        end
+        self.scrollTravel:SetShown(picker:IsShown())
+    end
 end
 
 -- Repaint everything non-secure. Safe in combat.
@@ -305,14 +352,29 @@ function Roulette:Paint()
             if resolved.id == "karazhan" and resolved.state ~= "ready" and not self.preview then
                 level = 0
             end
-            Disc.Link(self.disc, node.index, x, y, inner, node.size,
-                resolved.kind == "bonus" and ns.Colors.BONUS or ns.Colors.TELEPORT, level)
+            local color = resolved.kind == "bonus" and ns.Colors.BONUS or ns.Colors.TELEPORT
+            if resolved.kind == "utility" then
+                -- The scroll: a thin, quiet teal line, no traveling light; lit
+                -- on hover and while its picker is up (#59).
+                color, level = ns.Colors.SCROLL, 0
+            end
+            Disc.Link(self.disc, node.index, x, y, inner, node.size, color, level)
+            if resolved.kind == "utility" and self.scrollPicker:IsShown() then
+                Disc.SetLinkLit(self.disc, node.index, true)
+            end
         else
             Disc.HideLink(self.disc, node.index)
         end
     end
     HearthOrb.Update(self.orb, self.hearthSource)
     Panels.UpdateReagentStrip(self.strip, self.reagentState)
+    if self.scrollPicker:IsShown() then
+        if self.scroll and self.bonusSlots.scroll.placed then
+            Panels.UpdateScrollPicker(self.scrollPicker, self.scroll, self.scrollSelected)
+        else
+            self:HideScrollPicker()
+        end
+    end
     self.previewChip:SetShown(self.preview)
 end
 
@@ -389,6 +451,7 @@ function Roulette:Close()
     self.escape:Hide()
     self:HideConfirm()
     self:HideInfo()
+    self:HideScrollPicker()
     ns.Music:Stop()
     if ns.Sound then ns.Sound:Play("Close") end
     if Anim.Enabled() then
@@ -417,7 +480,7 @@ function Roulette:UpdateNodes(elapsed)
                 node.paintedStrength = strength
                 ns.Node.PaintGlow(node)
             end
-            Anim.UpdateSparkle(node.sparkle, elapsed, node.usable)
+            Anim.UpdateSparkle(node.sparkle, elapsed, node.usable and not node.quiet)
         end
     end
     self.retryHideIn = (self.retryHideIn or 1) - elapsed
@@ -495,6 +558,9 @@ function Roulette:OnCombatStart()
     self:ResetVisuals()
     Disc.Stop(self.disc)
     self:HideInfo()
+    -- Still unlocked here (PLAYER_REGEN_DISABLED): Travel's secure button can
+    -- go with the picker. Under lockdown it stays, inert, with the hidden root.
+    self:HideScrollPicker()
     ns.Presentation:ForceExit("combat")
     if InCombatLockdown() then
         -- Lockdown already on (another handler ran long): fade the visuals
@@ -523,6 +589,7 @@ function Roulette:OnForcedExit(reason)
     ns.Presentation:MarkClosed()
     self:HideConfirm()
     self:HideInfo()
+    self:HideScrollPicker()
     if self.open and not InCombatLockdown() then
         self.open = false
         self:SyncEscape()
@@ -660,6 +727,16 @@ function Roulette:OnNodeEnter(node)
     end
     Disc.SetIntent(self.disc, ns.Mode.TELEPORT)
     Disc.SetLinkLit(self.disc, node.index, true)
+    if resolved.kind == "utility" then
+        -- The scroll: what a click does, and why it can't be used now.
+        local c = Panels.Hex(ns.Colors.SCROLL)
+        local lines = { c .. "Scroll of Liminal Passage|r  ·  Click: choose a party member" }
+        lines[2] = resolved.reason and ("|cffbbbbbb" .. resolved.reason .. "|r") or ("|cffbbbbbb" .. resolved.subtitle .. "|r")
+        Panels.ShowInfo(self.info, node, self.disc, lines)
+        if ns.Sound then ns.Sound:Play("NodeHover") end
+        ns.Music:Stop()
+        return
+    end
     local lines = {}
     lines[#lines + 1] = teleportLine(resolved)
     lines[#lines + 1] = portalLine(resolved, self.reagentState)
@@ -679,7 +756,11 @@ function Roulette:OnNodeEnter(node)
 end
 
 function Roulette:OnNodeLeave(node)
-    Disc.SetLinkLit(self.disc, node.index, false)
+    -- The scroll's node and link stay lit while its picker is up.
+    local held = node == (self.bonusSlots and self.bonusSlots.scroll) and self.scrollPicker
+        and self.scrollPicker:IsShown()
+    Disc.SetLinkLit(self.disc, node.index, held and true or false)
+    if held then Node.SetHover(node, true) end
     self:HideInfo()
     ns.Music:Stop()
 end
@@ -690,9 +771,83 @@ function Roulette:HideInfo()
     end
 end
 
+------------------------------------------------------------
+-- The scroll's party picker (#59)
+------------------------------------------------------------
+
+-- Shown out of combat only (the wheel never is open in combat): its Travel
+-- button is secure.
+function Roulette:ShowScrollPicker()
+    local node = self.bonusSlots and self.bonusSlots.scroll
+    if not (self.open and node and node.placed and self.scroll) or InCombatLockdown() then
+        return
+    end
+    local picker = self.scrollPicker
+    Panels.UpdateScrollPicker(picker, self.scroll, self.scrollSelected)
+    Panels.PlaceScrollPicker(picker, node)
+    picker:Show()
+    Node.SetHover(node, true)
+    Disc.SetLinkLit(self.disc, node.index, true)
+    SA.RunSyncs() -- Travel holds the chosen member before it can be clicked
+end
+
+function Roulette:HideScrollPicker()
+    local picker = self.scrollPicker
+    if not picker or not picker:IsShown() then
+        return
+    end
+    picker:Hide()
+    local node = self.bonusSlots and self.bonusSlots.scroll
+    if node then
+        Node.SetHover(node, false)
+        if self.disc then Disc.SetLinkLit(self.disc, node.index, false) end
+    end
+    if not InCombatLockdown() then
+        SA.Apply(self.scrollTravel, {})
+        self.scrollTravel:Hide()
+    end
+end
+
+-- A row was picked: selecting uses nothing, it only arms Travel.
+function Roulette:PickMember(guid)
+    if InCombatLockdown() then return end
+    self.scrollSelected = guid
+    if self.scroll then
+        Panels.UpdateScrollPicker(self.scrollPicker, self.scroll, guid)
+    end
+    SA.RunSyncs()
+end
+
+-- Travel was clicked: the secure macro has run (or did nothing: not ready,
+-- or preview). The picker closes; the cast is the game's from here.
+function Roulette:OnTravelClick()
+    local r = self.scroll
+    local _, m = ns.Scroll:UnitOf(self.scrollSelected, r and r.members)
+    if self.preview then
+        printf("Preview: the Scroll of Liminal Passage is not used in preview.")
+        return
+    end
+    if not (r and r.state == "ready" and m and m.online) then
+        return -- Travel is inert then: nothing was used
+    end
+    self:Trace("scroll travel to " .. tostring(m.name) .. " (" .. tostring(m.unit) .. ")")
+    if ns.Sound then ns.Sound:Play("NodeClick") end
+    self:HideScrollPicker()
+end
+
 function Roulette:OnNodeClick(node, mouseButton)
     local resolved = self.assigned and self.assigned[node]
     if not resolved then
+        return
+    end
+    if resolved.kind == "utility" then
+        -- The scroll's node toggles its picker; it never uses the scroll.
+        if self.scrollPicker:IsShown() then
+            self:HideScrollPicker()
+        else
+            self:ShowScrollPicker()
+        end
+        if ns.Sound then ns.Sound:Play("NodeClick") end
         return
     end
     local mode = Node.ModeOf(mouseButton)
@@ -830,7 +985,9 @@ function Roulette:Initialize()
     Events:Register("PLAYER_REGEN_ENABLED", function() Roulette:OnCombatEnd() end)
     for _, event in ipairs({ "SPELLS_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "GET_ITEM_INFO_RECEIVED",
         "SPELL_DATA_LOAD_RESULT", "BAG_UPDATE_DELAYED", "GROUP_ROSTER_UPDATE", "HEARTHSTONE_BOUND",
-        "TRAIT_CONFIG_UPDATED", "PLAYER_LEVEL_UP" }) do
+        "TRAIT_CONFIG_UPDATED", "PLAYER_LEVEL_UP",
+        -- The scroll's node and picker (#59): resting, members going offline.
+        "PLAYER_UPDATE_RESTING", "UNIT_CONNECTION" }) do
         Events:Register(event, refresh)
     end
     for _, event in ipairs({ "SPELL_UPDATE_COOLDOWN", "BAG_UPDATE_COOLDOWN" }) do

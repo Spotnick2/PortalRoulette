@@ -138,7 +138,39 @@ WorldFrame = newWidget("Frame", nil, "WorldFrame")
 function time() return math.floor(WoW.now) end
 function IsAltKeyDown() return WoW.altDown end
 function GetBuildInfo() return "1.60.1", WoW.build, "Sep 22 2026", 16001 end
-function UnitClass() return WoW.class:sub(1, 1) .. WoW.class:sub(2):lower(), WoW.class, 5 end
+-- The party (#59, all in the 71139 dump): WoW.party = { { guid, name,
+-- class = "PRIEST", online = true }, ... } as party1..party4; IsInGroup
+-- follows WoW.inGroup. WoW.resting is IsResting().
+WoW.party, WoW.resting = {}, true
+local function partyMember(unit)
+    local i = type(unit) == "string" and tonumber(unit:match("^party(%d)$"))
+    return i and WoW.party[i] or nil
+end
+local function className(token) return token:sub(1, 1) .. token:sub(2):lower() end
+function UnitClass(unit)
+    local m = partyMember(unit)
+    if m then return className(m.class), m.class, 0 end
+    return className(WoW.class), WoW.class, 5
+end
+function UnitExists(unit) return unit == "player" or partyMember(unit) ~= nil end
+function UnitName(unit)
+    local m = partyMember(unit)
+    if m then return m.name end
+    if unit == "player" then return "Tester" end
+    return nil
+end
+function UnitGUID(unit)
+    local m = partyMember(unit)
+    if m then return m.guid end
+    if unit == "player" then return "Player-1-00000001" end
+    return nil
+end
+function UnitIsConnected(unit)
+    local m = partyMember(unit)
+    if m then return m.online ~= false end
+    return unit == "player"
+end
+function IsResting() return WoW.resting end
 
 Enum = { BagIndex = { Backpack = 0, ReagentBag = 5 }, PowerType = { Mana = 0 },
          SpellBookSpellBank = { Player = 0, Pet = 1 } }

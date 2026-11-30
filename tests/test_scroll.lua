@@ -1,0 +1,239 @@
+-- The Scroll of Liminal Passage (#59): a satellite node at the lower left,
+-- a party picker beside it, and a secure Travel button that is the only
+-- thing that uses the scroll.
+
+dofile("tests/wow_stubs.lua")
+local H = dofile("tests/harness.lua")
+
+local SCROLL, SPELL = 213548, 434752
+WoW.spells[3561] = { name = "Teleport: Stormwind", known = true }
+WoW.spells[10059] = { name = "Portal: Stormwind", known = true }
+WoW.spells[28148] = { name = "Portal: Karazhan" }
+WoW.spells[SPELL] = { name = "Liminal Passage" }
+WoW.items[SCROLL] = "Scroll of Liminal Passage"
+WoW.hearthstone = nil
+
+local ns = H.loadAddon()
+local R = ns.Roulette
+H.slash("PORTALROULETTE", "")
+check(R.open, "/pr opens the wheel")
+local node = R.bonusSlots.scroll
+local picker, travel = R.scrollPicker, R.scrollTravel
+
+local function resolved() return R.assigned[node] end
+local function refresh() R:Refresh() WoW.advance(0) end
+local function travelMacro() return travel:GetAttribute("type1") == "macro" and travel:GetAttribute("macrotext1") or nil end
+local KARUZO = { guid = "Player-1-0000000K", name = "Karuzo", class = "PRIEST" }
+local KALEID = { guid = "Player-1-0000000L", name = "Kaleid", class = "HUNTER" }
+
+-- The node: lower left, mirroring Karazhan, a bead the size of Karazhan's.
+eq(node.clock, 8, "the scroll's node sits at 8 o'clock")
+eq(node.radius, ns.Layout.OUTER_RADIUS, "outside the rim, as Karazhan")
+eq(node.size, R.bonusSlots.karazhan.size, "the same bead size as Karazhan")
+eq(node.label:GetText(), "Join party member", "its label")
+check(node.button:IsShown(), "shown")
+
+-- No scrolls: dimmed, and says so.
+WoW.counts[SCROLL] = 0
+refresh()
+eq(resolved().state, "none", "no scrolls")
+eq(node.sub:GetText(), "No scrolls in bags", "caption: no scrolls")
+eq(node.visual:GetAlpha(), 0.55, "the node is dimmed")
+-- Scrolls, no party.
+WoW.counts[SCROLL] = 1
+refresh()
+eq(node.sub:GetText(), "Join a party to use", "caption: not in a party")
+eq(node.visual:GetAlpha(), 1, "not dimmed with scrolls")
+-- A party, the player not resting.
+WoW.inGroup, WoW.party = true, { KARUZO, KALEID }
+WoW.resting = false
+refresh()
+eq(node.sub:GetText(), "Requires an inn or city", "caption: not resting")
+-- Resting: the count.
+WoW.resting = true
+refresh()
+eq(node.sub:GetText(), "1 scroll available", "caption: one scroll")
+WoW.counts[SCROLL] = 3
+refresh()
+eq(node.sub:GetText(), "3 scrolls available", "caption: N scrolls")
+eq(resolved().state, "ready", "ready")
+check(node.icon:GetTexture() ~= nil, "the item's icon in the bead")
+
+-- Its link: thin, quiet teal, no traveling light.
+local link = R.disc.links[node.index]
+check(link and link.line:IsShown(), "linked to the wheel")
+eq(link.color, ns.Colors.SCROLL, "in teal")
+eq(link.active, false, "no comets")
+
+-- Quiet when idle: no catchlight sparkle on it.
+eq(node.quiet, true, "the scroll's node has no idle sparkle")
+R:UpdateNodes(5)
+check(not node.sparkle.group:IsPlaying(), "and none plays")
+
+-- The node casts nothing.
+eq(node.button:GetAttribute("type1"), nil, "the node never uses the scroll")
+eq(node.button:GetAttribute("type2"), nil, "nor on a right click")
+
+-- Hover: what a click does.
+R:OnNodeEnter(node)
+check(R.info.line1:GetText():find("Click: choose a party member", 1, true), "hover: the click's meaning")
+R:OnNodeLeave(node)
+
+-- Click: the picker opens, one row per other party member.
+node.button:GetScript("PostClick")(node.button, "LeftButton", false)
+check(picker:IsShown(), "a click opens the picker")
+eq(picker.title:GetText(), "Join party member", "its header")
+eq(picker.hint:GetText(), "Choose a party member", "its hint")
+eq(picker.rows[1].name:GetText(), "Karuzo", "row 1: Karuzo")
+eq(picker.rows[1].class:GetText(), "Priest", "with the class")
+eq(picker.rows[2].name:GetText(), "Kaleid", "row 2: Kaleid")
+check(not picker.rows[3]:IsShown(), "no third row")
+eq(picker.note:GetText(), "Both players must be resting at an inn or city.", "the requirement")
+eq(picker.uses:GetText(), "Uses 1 scroll", "the cost")
+check(link.target == 1, "the link is lit while the picker is up")
+-- Nothing chosen: Travel is inert.
+check(travel:IsShown(), "Travel's secure button is up with the picker")
+eq(travel:GetParent(), R.root, "on the stationary root")
+eq(travelMacro(), nil, "no member chosen: Travel does nothing")
+eq(picker.travelLook.label:GetText(), "Travel", "and reads just Travel")
+eq(picker.live, false, "shown as not live")
+for k in pairs(travel._attrs or {}) do
+    check(not k:find("^typerelease"), "Travel: never typerelease")
+    check(k ~= "type", "Travel: never unnumbered type")
+end
+check(travel._clicks and travel._clicks[1] == "AnyUp" and travel._clicks[2] == "AnyDown", "Travel: both click edges")
+
+-- Picking a row uses nothing: it arms Travel for that member.
+local sounds, chat = #WoW.sounds, #WoW.chat
+picker.rows[2]:GetScript("OnClick")(picker.rows[2])
+eq(R.scrollSelected, KALEID.guid, "Kaleid is chosen, by GUID")
+check(picker.rows[2].check:IsShown() and not picker.rows[1].check:IsShown(), "the chosen row has the check")
+eq(travelMacro(), "/target party2\n/use [@party2] item:213548", "Travel targets Kaleid and uses the scroll on them")
+eq(picker.travelLook.label:GetText(), "Travel to Kaleid", "Travel to Kaleid")
+eq(picker.live, true, "live")
+eq(#WoW.chat, chat, "picking printed nothing")
+
+-- The party changes: Kaleid moves to party1, the choice follows them.
+WoW.party = { KALEID, KARUZO }
+WoW.fire("GROUP_ROSTER_UPDATE")
+WoW.advance(0)
+eq(R.scrollSelected, KALEID.guid, "the choice survives a reorder")
+eq(travelMacro(), "/target party1\n/use [@party1] item:213548", "and Travel follows their new unit")
+check(picker.rows[1].check:IsShown(), "the check moved with them")
+-- Kaleid goes offline: Travel goes inert.
+KALEID.online = false
+WoW.fire("UNIT_CONNECTION", "party1")
+WoW.advance(0)
+eq(picker.rows[1].class:GetText(), "Offline", "an offline member says so")
+eq(travelMacro(), nil, "Travel is inert for an offline member")
+KALEID.online = true
+WoW.fire("UNIT_CONNECTION", "party1")
+WoW.advance(0)
+check(travelMacro() ~= nil, "back online: live again")
+-- Kaleid leaves the party: the choice is cleared.
+WoW.party = { KARUZO }
+WoW.fire("GROUP_ROSTER_UPDATE")
+WoW.advance(0)
+eq(R.scrollSelected, nil, "the choice is cleared when that member leaves")
+eq(travelMacro(), nil, "and Travel is inert")
+check(not picker.rows[2]:IsShown(), "their row is gone")
+
+-- Not resting: Travel is inert, the picker says why.
+picker.rows[1]:GetScript("OnClick")(picker.rows[1])
+check(travelMacro() ~= nil, "Karuzo chosen: live")
+WoW.resting = false
+WoW.fire("PLAYER_UPDATE_RESTING")
+WoW.advance(0)
+eq(picker.hint:GetText(), "Requires an inn or city", "the picker says the player must rest")
+eq(travelMacro(), nil, "Travel is inert while not resting")
+WoW.resting = true
+WoW.fire("PLAYER_UPDATE_RESTING")
+WoW.advance(0)
+check(travelMacro() ~= nil, "resting again: live")
+-- A cooldown on the scroll: inert, with the time left.
+WoW.cooldowns[SCROLL] = { WoW.now - 10, 90 }
+refresh()
+check(picker.hint:GetText():find("^Ready in 1:20"), "the cooldown's time left: " .. tostring(picker.hint:GetText()))
+eq(travelMacro(), nil, "Travel is inert on cooldown")
+WoW.cooldowns[SCROLL] = nil
+refresh()
+-- The last scroll used: inert.
+WoW.counts[SCROLL] = 0
+WoW.fire("BAG_UPDATE_DELAYED")
+WoW.advance(0)
+eq(picker.hint:GetText(), "No scrolls in bags", "no scrolls left: the picker says so")
+eq(travelMacro(), nil, "and Travel is inert")
+WoW.counts[SCROLL] = 2
+refresh()
+
+-- Travel clicked: the macro ran (the client's), the picker closes.
+check(travelMacro() ~= nil, "live before the click")
+travel:GetScript("PostClick")(travel, "LeftButton", false)
+check(not picker:IsShown(), "Travel closes the picker")
+check(not travel:IsShown(), "and its secure button")
+eq(R.scrollSelected, KARUZO.guid, "the choice is kept for next time")
+
+-- The close button, and a second click on the node, close it too.
+node.button:GetScript("PostClick")(node.button, "LeftButton", false)
+check(picker:IsShown(), "reopened")
+picker.close:GetScript("OnClick")(picker.close)
+check(not picker:IsShown(), "the close button closes it")
+node.button:GetScript("PostClick")(node.button, "LeftButton", false)
+node.button:GetScript("PostClick")(node.button, "LeftButton", false)
+check(not picker:IsShown(), "a second click on the node closes it")
+
+-- Up to a full party, no more rows than that.
+WoW.party = {
+    KARUZO, KALEID,
+    { guid = "Player-1-0000000M", name = "Mira", class = "WARRIOR" },
+    { guid = "Player-1-0000000N", name = "Nox", class = "ROGUE" },
+}
+refresh()
+node.button:GetScript("PostClick")(node.button, "LeftButton", false)
+eq(#picker.rows, 4, "four rows at most")
+check(picker.rows[4]:IsShown(), "a full party fills them")
+local fullHeight = picker:GetHeight()
+check(fullHeight < 330, "the panel stays compact (" .. fullHeight .. ")")
+
+-- Closing the wheel closes the picker.
+R:Close()
+WoW.advance(1)
+check(not picker:IsShown() and not travel:IsShown(), "closing the wheel closes the picker")
+
+-- Combat: the wheel closes, and with it the picker; nothing secure moves.
+H.slash("PORTALROULETTE", "")
+node.button:GetScript("PostClick")(node.button, "LeftButton", false)
+check(picker:IsShown(), "open before the fight")
+WoW.enterCombat()
+check(not picker:IsShown(), "combat closes the picker with the wheel")
+WoW.leaveCombat()
+WoW.advance(1)
+
+-- Preview: the picker opens, Travel never uses the scroll.
+H.slash("PORTALROULETTE", "preview")
+check(R.preview and R.open, "preview open")
+node.button:GetScript("PostClick")(node.button, "LeftButton", false)
+check(picker:IsShown(), "preview: the picker opens")
+picker.rows[1]:GetScript("OnClick")(picker.rows[1])
+eq(travelMacro(), nil, "preview: Travel does nothing")
+local before = H.messagesMatching("not used in preview")
+travel:GetScript("PostClick")(travel, "LeftButton", false)
+check(H.messagesMatching("not used in preview") > before, "preview: a click says so")
+R:SetPreview(false)
+R:Close()
+WoW.advance(1)
+
+-- Horde: the node on Thunder Bluff's ray, as Karazhan is on Undercity's.
+ns.db.debugFaction = "Horde"
+H.slash("PORTALROULETTE", "")
+eq(node.clock, 8, "Horde: the scroll's node at 8 o'clock")
+check(node.button:IsShown(), "Horde: shown")
+R:Close()
+WoW.advance(1)
+ns.db.debugFaction = "auto"
+
+-- The cast is the wheel's own (its cast handling), never broadcast.
+local info = ns.CastTracker:GetInfo(SPELL)
+check(info and info.id == "scroll" and info.mode == "utility", "the cast tracker knows Liminal Passage, as a utility")
+
+done("test_scroll")

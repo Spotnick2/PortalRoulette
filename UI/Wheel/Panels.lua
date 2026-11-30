@@ -546,4 +546,240 @@ function Panels.ShowInfo(pill, node, discCenter, lines)
     pill:Show()
 end
 
+------------------------------------------------------------
+-- Scroll picker (#59): join a party member with a Scroll of Liminal Passage.
+-- A compact glass panel beside the scroll's node: a header with a close
+-- button, one row per other party member (class icon, class-coloured name),
+-- the requirement, and Travel. Picking a row uses nothing: only Travel does.
+-- Travel's look lives here; the secure button that uses the scroll is the
+-- wheel's own (on the stationary root, laid over the look), as the grouped
+-- confirmation's Yes is. Readable body: the confirmation card's recipe.
+------------------------------------------------------------
+
+local PICK_W, PICK_PAD, ROW_H, ROW_GAP, PICK_ROWS = 250, 10, 36, 4, 4
+local TRAVEL_W, TRAVEL_H = 190, 26
+Panels.PICK_ROWS = PICK_ROWS
+
+local function scrollColor(a)
+    local c = ns.Colors.SCROLL
+    return c[1], c[2], c[3], a
+end
+
+-- The class icon from FrameXML's circle sheet, when the client has it.
+local function setClassIcon(tex, classFile)
+    local coords = rawget(_G, "CLASS_ICON_TCOORDS")
+    local tc = classFile and type(coords) == "table" and coords[classFile]
+    if tc then
+        tex:SetTexture("Interface\\TargetingFrame\\UI-Classes-Circles")
+        tex:SetTexCoord(tc[1], tc[2], tc[3], tc[4])
+        tex:Show()
+    else
+        tex:Hide()
+    end
+end
+
+local function classRGB(classFile)
+    local cc = rawget(_G, "C_ClassColor")
+    if classFile and cc and cc.GetClassColor then
+        local ok, color = pcall(cc.GetClassColor, classFile)
+        if ok and color and color.r then return color.r, color.g, color.b end
+    end
+    return 1, 1, 1
+end
+
+local function newRow(p, i)
+    local row = CreateFrame("Button", nil, p.content)
+    row:SetSize(PICK_W - 2 * PICK_PAD, ROW_H)
+    row:SetPoint("TOPLEFT", p.hint, "BOTTOMLEFT", 0, -6 - (i - 1) * (ROW_H + ROW_GAP))
+    row.bg = row:CreateTexture(nil, "BACKGROUND")
+    row.bg:SetAllPoints()
+    row.bg:SetTexture(ns.Media.WHITE)
+    row.edge = row:CreateTexture(nil, "BORDER")
+    row.edge:SetPoint("TOPLEFT")
+    row.edge:SetPoint("BOTTOMLEFT")
+    row.edge:SetWidth(2)
+    row.edge:SetTexture(ns.Media.WHITE)
+    row.edge:SetVertexColor(scrollColor(0.9))
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(22, 22)
+    row.icon:SetPoint("LEFT", 8, 0)
+    row.name = Skin:Font(row, 13, "LEFT")
+    row.name:SetPoint("TOPLEFT", 38, -4)
+    row.name:SetPoint("RIGHT", -28, 0)
+    row.class = Skin:Font(row, 11, "LEFT")
+    row.class:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -1)
+    row.class:SetTextColor(1, 1, 1, 0.55)
+    row.check = row:CreateTexture(nil, "OVERLAY")
+    row.check:SetSize(18, 18)
+    row.check:SetPoint("RIGHT", -6, 0)
+    row.check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+    row.check:SetVertexColor(scrollColor(1))
+    row:SetScript("OnClick", function(self)
+        if self.member and self.member.online and p.onPick then p.onPick(self.member.guid) end
+    end)
+    row:SetScript("OnEnter", function(self) self.hovered = true Panels.PaintRow(self, p.selected) end)
+    row:SetScript("OnLeave", function(self) self.hovered = false Panels.PaintRow(self, p.selected) end)
+    return row
+end
+
+-- A row's look: restrained teal and a check when selected, quieter offline.
+function Panels.PaintRow(row, selected)
+    local m = row.member
+    local on = m and selected == m.guid
+    if on then
+        row.bg:SetVertexColor(scrollColor(0.22))
+    else
+        row.bg:SetVertexColor(1, 1, 1, row.hovered and m and m.online and 0.08 or 0.035)
+    end
+    row.edge:SetShown(on and true or false)
+    row.check:SetShown(on and true or false)
+    row:SetAlpha(m and not m.online and 0.45 or 1)
+end
+
+--   onPick(guid), onClose(): the wheel's handlers.
+function Panels.CreateScrollPicker(root, onPick, onClose)
+    local p = CreateFrame("Frame", nil, root)
+    p:SetSize(PICK_W, 200)
+    p:SetFrameLevel(root:GetFrameLevel() + 70)
+    p:EnableMouse(true) -- clicks on the panel never reach the wheel below
+    p:SetClampedToScreen(true)
+    p.onPick, p.onClose = onPick, onClose
+    p.glass = Skin:Pill(p)
+    local body = CONFIRM_BODY
+    Skin:SetBodyTint(p.glass, body[1], body[2], body[3], body[4])
+    Skin:SetWash(p.glass, 0)
+    if p.glass.mask then
+        local backing = p:CreateTexture(nil, "BACKGROUND", nil, -7)
+        backing:SetAllPoints(p)
+        backing:SetTexture(ns.Media.WHITE)
+        local c = CONFIRM_BACKING
+        backing:SetVertexColor(c[1], c[2], c[3], c[4])
+        backing:AddMaskTexture(p.glass.mask)
+    end
+    if p.glass.rim then Skin:SetRimColor(p.glass, scrollColor(0.55)) end
+    local content = p.glass.top or p
+    p.content = content
+
+    p.title = Skin:Font(content, 15, "LEFT")
+    p.title:SetPoint("TOPLEFT", PICK_PAD + 2, -10)
+    p.title:SetText("Join party member")
+    local close = CreateFrame("Button", nil, content)
+    close:SetSize(18, 18)
+    close:SetPoint("TOPRIGHT", -8, -8)
+    local x = Skin:Font(close, 14, "CENTER")
+    x:SetPoint("CENTER", 0, 1)
+    x:SetText("×")
+    x:SetTextColor(1, 1, 1, 0.6)
+    close:SetScript("OnEnter", function() x:SetTextColor(1, 1, 1, 1) end)
+    close:SetScript("OnLeave", function() x:SetTextColor(1, 1, 1, 0.6) end)
+    close:SetScript("OnClick", function() if p.onClose then p.onClose() end end)
+    p.close = close
+
+    p.hint = Skin:Font(content, 11, "LEFT")
+    p.hint:SetPoint("TOPLEFT", p.title, "BOTTOMLEFT", 0, -6)
+    p.hint:SetWidth(PICK_W - 2 * PICK_PAD)
+    p.hint:SetTextColor(1, 1, 1, 0.6)
+
+    p.rows = {}
+    for i = 1, PICK_ROWS do p.rows[i] = newRow(p, i) end
+
+    p.note = Skin:Font(content, 11, "CENTER")
+    p.note:SetWidth(PICK_W - 2 * PICK_PAD)
+    p.note:SetTextColor(1, 1, 1, 0.6)
+    p.note:SetText("Both players must be resting at an inn or city.")
+
+    local look = CreateFrame("Frame", nil, content)
+    look:SetSize(TRAVEL_W, TRAVEL_H)
+    look:EnableMouse(false)
+    look.glass = Skin:Pill(look)
+    look.label = Skin:Font(look.glass.top or look, 13, "CENTER")
+    look.label:SetPoint("CENTER")
+    p.travelLook = look
+    p.uses = Skin:Font(content, 10, "CENTER")
+    p.uses:SetTextColor(1, 1, 1, 0.55)
+    p.uses:SetText("Uses 1 scroll")
+    p:Hide()
+    return p
+end
+
+-- Fill the picker from the scroll's state (Scroll:Resolve) and the selected
+-- member's GUID; returns whether Travel is live.
+function Panels.UpdateScrollPicker(p, r, selected)
+    p.selected = selected
+    local members = r.members or {}
+    local hint
+    if r.state == "none" then hint = "No scrolls in bags"
+    elseif r.state == "noparty" then hint = "Join a party to use"
+    elseif r.state == "notresting" then hint = "Requires an inn or city"
+    elseif r.state == "cooldown" then hint = r.reason
+    else hint = "Choose a party member" end
+    p.hint:SetText(hint)
+    p.hint:SetTextColor(1, 1, 1, r.state == "ready" and 0.6 or 0.8)
+
+    local shown = math.min(#members, PICK_ROWS)
+    local chosen
+    for i, row in ipairs(p.rows) do
+        local m = members[i]
+        row.member = m
+        if m then
+            setClassIcon(row.icon, m.classFile)
+            row.name:SetText(m.name)
+            row.name:SetTextColor(classRGB(m.classFile))
+            row.class:SetText(m.online and (m.className or "") or "Offline")
+            if selected == m.guid then chosen = m end
+            row:Show()
+        else
+            row:Hide()
+        end
+        Panels.PaintRow(row, selected)
+    end
+    local rowsH = shown > 0 and (shown * ROW_H + (shown - 1) * ROW_GAP) or 0
+    p.note:ClearAllPoints()
+    p.note:SetPoint("TOP", p.hint, "BOTTOM", 0, -(rowsH + 14))
+    p.note:SetPoint("LEFT", p, "LEFT", PICK_PAD, 0)
+    p.travelLook:ClearAllPoints()
+    p.travelLook:SetPoint("TOP", p.note, "BOTTOM", 0, -8)
+    p.travelLook:SetPoint("LEFT", p, "LEFT", (PICK_W - TRAVEL_W) / 2, 0)
+    p.uses:ClearAllPoints()
+    p.uses:SetPoint("TOP", p.travelLook, "BOTTOM", 0, -3)
+
+    local live = r.state == "ready" and chosen ~= nil and chosen.online
+    p.travelLook.label:SetText(chosen and ("Travel to " .. chosen.name) or "Travel")
+    Skin:SetBodyTint(p.travelLook.glass, scrollColor(live and 0.45 or 0.12))
+    p.travelLook.label:SetTextColor(1, 1, 1, live and 1 or 0.45)
+    p.travelLook:SetAlpha(live and 1 or 0.7)
+    p.live = live
+    -- Title, hint, rows, the note (two lines), Travel and its caption.
+    p:SetHeight(10 + 18 + 6 + 14 + 6 + rowsH + 14 + 28 + 8 + TRAVEL_H + 3 + 12 + 10)
+    return live
+end
+
+-- Beside the scroll's node, toward the room on screen: its left by default
+-- (the node sits at the wheel's lower left), else its right. The panel's
+-- bottom sits level with the bead's top.
+function Panels.PlaceScrollPicker(p, node)
+    p:ClearAllPoints()
+    local side = fitsOnScreen(p, node, "LEFT", 6) and "LEFT" or "RIGHT"
+    if side == "LEFT" then
+        p:SetPoint("BOTTOMRIGHT", node.button, "TOPLEFT", 6, -10)
+    else
+        p:SetPoint("BOTTOMLEFT", node.button, "TOPRIGHT", -6, -10)
+    end
+    p.side = side
+end
+
+-- Lay a secure button exactly over a look inside the panel, anchored to the
+-- stationary root (secure buttons never follow other frames). Out of combat.
+function Panels.AlignSecure(secure, look, root)
+    if InCombatLockdown() then return false end
+    local x, y = look:GetCenter()
+    local rx, ry = root:GetCenter()
+    if not (x and y and rx and ry) then return false end
+    local w, h = look:GetSize()
+    secure:SetSize(w, h)
+    secure:ClearAllPoints()
+    secure:SetPoint("CENTER", root, "CENTER", x - rx, y - ry)
+    return true
+end
+
 Panels.Hex = hex

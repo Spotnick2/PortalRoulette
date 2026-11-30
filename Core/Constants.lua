@@ -21,6 +21,9 @@ ns.Constants = {
     ITEM_HEARTHSTONE = 6948,
     ITEM_CRUMBLING_HEARTHSTONE = 282006,
     ITEM_ATIESH = 22589,
+    -- Scroll of Liminal Passage (#59): its item and the spell it casts.
+    ITEM_LIMINAL_SCROLL = 213548,
+    SPELL_LIMINAL_PASSAGE = 434752,
     SPELL_HEARTHSTONE = 8690,
     -- The "Reagent Economy" perk, one spell per class (docs/FOREVER-PROBE.md, run 2).
     REAGENT_ECONOMY_SPELLS = { 1225503, 1262636, 1262638, 1262643, 1262647, 1262650, 1262654, 1262662 },
@@ -126,6 +129,7 @@ ns.Colors = {
     TELEPORT = { 0.42, 0.58, 1.0 },
     PORTAL = { 0.66, 0.42, 1.0 },
     BONUS = { 0.66, 0.42, 1.0 },
+    SCROLL = { 0.30, 0.80, 0.74 }, -- the scroll's restrained teal (#59)
     TEXT = { 1, 1, 1, 0.9 },
     MUTED = { 1, 1, 1, 0.6 },
     WARN = { 1, 0.32, 0.32 },

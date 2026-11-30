@@ -30,6 +30,9 @@ end
 function CastTracker:RefreshSpellMap()
     self.spells = ns.Destinations:AllSpells()
     self.spells[ns.Constants.SPELL_HEARTHSTONE] = { id = "hearth", mode = "utility" }
+    -- The Scroll of Liminal Passage (#59): the wheel's cast handling, never
+    -- a group broadcast (utility).
+    self.spells[ns.Constants.SPELL_LIMINAL_PASSAGE] = { id = "scroll", mode = "utility" }
 end
 
 -- A plain spell ID from an event payload, or nil (secret or missing).
