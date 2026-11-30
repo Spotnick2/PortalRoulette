@@ -227,3 +227,16 @@ The addon itself on the owner's Horde mage, with `/pr debug trace on`, no probe:
   8180995, Undercity 8181009 and Karazhan 6653571 (the first Karazhan Crypts file). The owner heard
   them, and `StopSound(handle, 600)` faded each one out on leave.
 - No Lua error (Bugsy).
+
+## Scroll of Liminal Passage (#59; build 71139, 2026-11-30)
+
+The addon itself on the owner's Horde mage, partied with their alt Karuzo, with `/pr debug trace on`:
+- **Travel teleported the mage to the chosen member.** The owner did the full teleport with
+  scrolls. The trace shows two Travels to Karuzo through `party1` (13:49:57 and 13:50:19). The
+  second ended in a loading screen (`forced exit: loading`).
+- So the Travel macro (`/target party1` + `/use [@party1] item:213548`) gives the server what it
+  needs. Which part it reads (the new target or the use's explicit unit) is not separated: the
+  macro sends both.
+- No Lua error from the scroll's node, picker or Travel (Bugsy: nothing after 12:40).
+- Not measured yet: the game's error texts when the other player isn't resting or is out of
+  reach, and any cooldown after a use.
