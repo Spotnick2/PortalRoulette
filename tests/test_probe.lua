@@ -192,7 +192,7 @@ eq(rec.status, "done", "4: out of combat, the panel back: done")
 check(logHas("STEP secure FINISHED"), "the procedure's lines reach the module's log")
 
 -- The others are defined, one per in-game row of docs/FOREVER-PROBE.md.
-for _, name in ipairs({ "secure", "keyup", "gfx", "popup", "persist", "reagentbag", "talent" }) do
+for _, name in ipairs({ "secure", "keyup", "gfx", "popup", "persist", "reagentbag", "talent", "macrocount" }) do
     check(FP.procedures["PortalRouletteProbe/" .. name], "procedure " .. name .. " is defined")
 end
 
@@ -235,6 +235,100 @@ S.Run()
 eq(rec.status, "done", "talent: done")
 check(table.concat(db.reagenteconomy or {}, "\n"):find("reagentEconomy.known = 1262636", 1, true),
     "talent: the known Reagent Economy ID is recorded")
+
+-- macrocount (#52): a test macro of its own, read on the bar for each body,
+-- then deleted. The addon's "Portal Roulette" macro is never touched.
+local macros, onCursor, barSlot = {}, nil, nil
+-- A step's screenshot: queued, taken on a later frame, then the client's event.
+local function shot()
+    for _ = 1, 6 do WoW.step(0.6) end
+    WoW.fire("SCREENSHOT_SUCCEEDED")
+end
+local function macroIndex(name)
+    for i, m in pairs(macros) do if m.name == name then return i end end
+    return 0
+end
+function GetMacroIndexByName(name) return macroIndex(name) end
+function GetMacroInfo(i) local m = macros[i] if m then return m.name, m.icon, m.body end end
+function CreateMacro(name, icon, body, perCharacter)
+    assert(perCharacter == true, "a character macro")
+    macros[121] = { name = name, icon = icon, body = body }
+    return 121
+end
+function EditMacro(i, name, icon, body, ...)
+    assert(select("#", ...) == 0, "the four-argument EditMacro contract")
+    local m = assert(macros[i])
+    m.name, m.icon, m.body = name or m.name, icon or m.icon, body or m.body
+    return i
+end
+function DeleteMacro(i) macros[i] = nil end
+function PickupMacro(i) onCursor = i end
+function GetCursorInfo() if onCursor then return "macro", onCursor end end
+function GetMacroItem(i)
+    local id = macros[i] and tonumber(macros[i].body:match("#show item:(%d+)"))
+    if id then return "item" .. id, "|Hitem:" .. id .. "|h" end
+end
+function GetActionInfo(slot) if slot == barSlot and macros[121] then return "macro", 121 end end
+C_ActionBar = {
+    GetActionTexture = function() return 5929586 end,
+    GetActionDisplayCount = function() return "7" end,
+    GetActionUseCount = function() return 7 end,
+    IsConsumableAction = function() return true end,
+    IsStackableAction = function() return true end,
+    IsItemAction = function() return false end,
+    IsUsableAction = function() return true, false end,
+}
+WoW.counts[17032], WoW.counts[5140] = 3, 0
+H.fp("steps pr macrocount")
+rec = ForeverProbeDB.steps.records["PortalRouletteProbe/macrocount"]
+S.Run()
+eq(macros[121] and macros[121].body, "#show item:17031\n/pr", "macrocount 1: the test macro shows the teleport rune")
+eq(macros[121].icon, 5929586, "macrocount 1: with the launcher's icon")
+eq(onCursor, 121, "macrocount 1: on the cursor")
+check(macroIndex("Portal Roulette") == 0, "macrocount: the addon's own macro is never made or touched")
+WoW.advance(1)
+S.Poll()
+eq(rec.at, 2, "macrocount 2: waits until it is on a bar")
+barSlot = 37
+WoW.advance(1)
+S.Poll()
+eq(rec.at, 4, "macrocount 3: found on the bar, then read on arrival")
+eq(rec.results[3].check, "PASS", "macrocount 3: the teleport read is saved")
+local teleport = table.concat(db.macrocount_teleport or {}, "\n")
+check(teleport:find("slot = 37", 1, true), "macrocount 3: the slot is recorded")
+check(teleport:find("C_ActionBar.GetActionDisplayCount = RETURNED \"7\"", 1, true), "macrocount 3: the bar's count")
+check(teleport:find("body #show item:17031 | /pr", 1, true), "macrocount 3: the body, on one line")
+S.Answer(true) -- 4: the icon and count
+shot()
+S.Next()       -- 5: the tooltip, in the Note box
+S.Answer(true) -- 6: the wheel opens
+S.Skip()       -- 7: no vendor near
+S.Run()        -- 8: switch to the portal rune
+eq(macros[121].body, "#show item:17032\n/pr", "macrocount 8: the body switches to the portal rune")
+eq(macros[121].icon, 5929586, "macrocount 8: the icon stays")
+WoW.advance(1.1)
+S.Poll()
+eq(rec.at, 10, "macrocount 9: read a second after the edit")
+check(table.concat(db.macrocount_portals or {}, "\n"):find("C_Item.GetItemCount = RETURNED 3", 1, true),
+    "macrocount 9: the portal rune count is read")
+S.Answer(true)
+shot()
+S.Run()        -- 11: switch to an item carried none of
+WoW.advance(1.1)
+S.Poll()
+check(table.concat(db.macrocount_zero or {}, "\n"):find("C_Item.GetItemCount = RETURNED 0", 1, true),
+    "macrocount 12: the zero case is read")
+S.Answer(false)
+shot()
+S.Answer(true) -- 14: the wheel still opens
+S.Run()        -- 15: back to plain /pr
+eq(macros[121].body, "/pr", "macrocount 15: plain /pr for comparison")
+WoW.advance(1.1)
+S.Poll()
+check(db.macrocount_plain ~= nil, "macrocount 16: the plain read is saved")
+S.Run()        -- 17: delete
+check(macros[121] == nil, "macrocount 17: the test macro is deleted")
+eq(rec.status, "done", "macrocount: done")
 
 -- Clearing: the saved results go, the log is emptied IN PLACE (the host
 -- still holds it), and a new line lands in both the log and the console.

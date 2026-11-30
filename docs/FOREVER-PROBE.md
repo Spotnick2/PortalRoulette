@@ -19,7 +19,7 @@ The probe is a module of ForeverProbe, the shared probe host (`..\ForeverProbe`,
    `WTF\Account\<ACCOUNT>\SavedVariables\`, so nothing needs sending:
    - `PortalRouletteProbe.lua`: `log` (every line, the `STEP` lines included) and each run's own
      lines, in the format the results below were read from (`core`, `tips`, `traits`, `secure`,
-     `combat`, `gfx`, `popup`, `persist`, `reagentbag`, `reagenteconomy`, `scan`, `logins`, ...);
+     `combat`, `gfx`, `popup`, `persist`, `reagentbag`, `reagenteconomy`, `macrocount_*`, `scan`, `logins`, ...);
    - `ForeverProbe.lua`: `steps.records` (each procedure's results and notes), the screenshots,
      and the blocked actions in the host's `log`.
 
@@ -35,6 +35,7 @@ The probe is a module of ForeverProbe, the shared probe host (`..\ForeverProbe`,
 | 8 | `/fp steps pr persist` | Writes the camera CVar markers, asks for a **full exit** and relaunch, reads them back at login (PASS = they persisted), then restores them. |
 | 9 | `/fp steps pr reagentbag` | Asks for one Rune of Teleportation in the **reagent bag**, then reads the count and every bag. PASS = `GetItemCount` includes the reagent bag. |
 | 10 | `/fp steps pr talent` | Asks for the talent or perk that removes reagent costs (its name in the Note box) and whether it is learned, then records the talent tree and which Reagent Economy spell ID is known. |
+| 11 | `/fp steps pr macrocount` | #52: makes a test character macro "PR Probe Count" (`#show item:17031` above `/pr`, the launcher's icon) and puts it on the cursor for an action bar. Then it reads what the bar shows (`C_ActionBar.GetActionDisplayCount`, texture, usable) for the teleport rune, the portal rune, an item carried none of, and plain `/pr`, with a screenshot and a question for each, and deletes the macro. Results: `macrocount_<variant>`. |
 
 The one-off commands are also there: `/fp pr secure` and `/fp pr gfx` (show or hide the panels),
 `/fp pr spell <id>`, `/fp pr item <id>`, `/fp pr traits`, `/fp pr popup`, `/fp pr cvarmark` /

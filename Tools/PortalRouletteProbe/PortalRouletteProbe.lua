@@ -37,6 +37,7 @@
 --   persist     camera CVars across a full exit and relaunch
 --   reagentbag  whether the rune count includes the reagent bag
 --   talent      the reagent-free talent/perk, and which Reagent Economy ID is known
+--   macrocount  a rune count on the launcher macro via "#show item:" (#52)
 -- ============================================================
 
 local ADDON, NS = ...
@@ -1018,6 +1019,113 @@ local function runeCounts()
 end
 
 ------------------------------------------------------------
+-- A rune count on the launcher macro (#52): does "#show item:<rune>" above
+-- /pr put the rune count on a Blizzard action button, while the macro keeps
+-- the launcher's icon and the button doesn't grey out? A test macro of its
+-- own, never the addon's "Portal Roulette" one, deleted at the end.
+------------------------------------------------------------
+
+local COUNT_MACRO = "PR Probe Count"
+local LAUNCHER_ICON = 5929586 -- the launcher macro's icon (UI/LauncherButton.lua)
+-- Flash Powder: a stackable reagent a mage carries none of, for the zero case.
+local NONE_CARRIED = 5140
+local COUNT_BODIES = {
+    teleport = "#show item:17031\n/pr",
+    portals = "#show item:17032\n/pr",
+    zero = "#show item:" .. NONE_CARRIED .. "\n/pr",
+    plain = "/pr",
+}
+local COUNT_ITEMS = { teleport = 17031, portals = 17032, zero = NONE_CARRIED }
+local countReads = {} -- variant -> true once its read is saved
+
+local function countMacroIndex()
+    local ok, index = pcall(GetMacroIndexByName, COUNT_MACRO)
+    return ok and type(index) == "number" and index > 0 and index or nil
+end
+
+-- The first action slot holding the test macro.
+local function countMacroSlot()
+    local index = countMacroIndex()
+    if not index then return nil end
+    for slot = 1, 180 do
+        local ok, actionType, id = pcall(GetActionInfo, slot)
+        if ok and actionType == "macro" and id == index then return slot end
+    end
+    return nil
+end
+
+-- Everything the action bar reads for the slot, saved as macrocount_<variant>.
+local function readCountMacro(variant)
+    startLog("macrocount_" .. variant)
+    local index = countMacroIndex()
+    out("variant", variant)
+    if index then
+        local ok, name, icon, body = pcall(GetMacroInfo, index)
+        -- The body on one line, its lines joined by " | ".
+        local shown = type(body) == "string" and (body:gsub("\n", " | ")) or fmt(body)
+        out("macro", ok and (fmt(name) .. ", icon " .. fmt(icon) .. ", body " .. shown) or "THREW")
+        try("GetMacroItem", "GetMacroItem", index)
+    else
+        out("macro", "MISSING " .. COUNT_MACRO)
+    end
+    local slot = countMacroSlot()
+    out("slot", fmt(slot))
+    if slot then
+        try("GetActionInfo", "GetActionInfo", slot)
+        try("C_ActionBar.GetActionTexture", "C_ActionBar.GetActionTexture", slot)
+        try("C_ActionBar.GetActionDisplayCount", "C_ActionBar.GetActionDisplayCount", slot)
+        try("C_ActionBar.GetActionUseCount", "C_ActionBar.GetActionUseCount", slot)
+        try("C_ActionBar.IsConsumableAction", "C_ActionBar.IsConsumableAction", slot)
+        try("C_ActionBar.IsStackableAction", "C_ActionBar.IsStackableAction", slot)
+        try("C_ActionBar.IsItemAction", "C_ActionBar.IsItemAction", slot)
+        try("C_ActionBar.IsUsableAction", "C_ActionBar.IsUsableAction", slot)
+    end
+    if COUNT_ITEMS[variant] then
+        try("C_Item.GetItemCount", "C_Item.GetItemCount", COUNT_ITEMS[variant])
+    end
+    saveLog("macrocount_" .. variant)
+    countReads[variant] = true
+    return slot
+end
+
+local function needOutOfCombat()
+    if InCombatLockdown() then error("leave combat first, then Retry", 0) end
+end
+
+-- Creates the test macro (or puts its first body back) and puts it on the cursor.
+local function createCountMacro()
+    needOutOfCombat()
+    local index = countMacroIndex()
+    if index then
+        index = EditMacro(index, nil, LAUNCHER_ICON, COUNT_BODIES.teleport) or countMacroIndex()
+    else
+        index = CreateMacro(COUNT_MACRO, LAUNCHER_ICON, COUNT_BODIES.teleport, true)
+    end
+    if not index or index == 0 then error("no macro made: are the character macro slots full?", 0) end
+    PickupMacro(index)
+    return index, GetCursorInfo()
+end
+
+-- Rewrites the body (the icon stays), then reads the slot a second later:
+-- the bar updates after the edit, not during it.
+local function switchCountMacro(variant)
+    needOutOfCombat()
+    local index = countMacroIndex()
+    if not index then error("the test macro is gone: go Back to its first step", 0) end
+    countReads[variant] = nil
+    EditMacro(index, nil, nil, COUNT_BODIES[variant])
+    C_Timer.After(1, function() readCountMacro(variant) end)
+    return (COUNT_BODIES[variant]:gsub("\n", "\\n"))
+end
+
+local function deleteCountMacro()
+    needOutOfCombat()
+    local index = countMacroIndex()
+    if index then DeleteMacro(index) end
+    return countMacroIndex() == nil
+end
+
+------------------------------------------------------------
 -- Commands: /fp pr <command>
 ------------------------------------------------------------
 
@@ -1247,6 +1355,56 @@ Probe:Steps("talent", {
     { text = "Press Run: it records the talent tree and which Reagent Economy spell is known.",
       run = function() runTraits() return runReagentEconomy() end },
 })
+
+do
+    local function reading(variant)
+        return { text = "Reading the button (a second).", timeout = 15,
+                 wait = function() return countReads[variant] == true, "reading" end }
+    end
+    local function switchStep(variant, text, label)
+        return { text = text, button = label, run = function() return switchCountMacro(variant) end }
+    end
+    Probe:Steps("macrocount", {
+        title = "A rune count on the launcher macro (#52)",
+        { text = "Out of combat: press Create. It makes a character macro \"" .. COUNT_MACRO .. "\" (\"#show"
+            .. " item:17031\" above \"/pr\", with the launcher's icon) and puts it on your cursor. Drop it on an"
+            .. " empty action-bar slot you can see.",
+          button = "Create", run = createCountMacro },
+        { text = "Waiting for the macro on an action bar.", timeout = 120,
+          wait = function()
+              local slot = countMacroSlot()
+              return slot ~= nil, slot and ("slot " .. slot) or "not on a bar yet"
+          end },
+        { text = "Reading the button.", auto = true, run = function() return readCountMacro("teleport") end,
+          check = function() return countReads.teleport == true, "teleport read saved" end },
+        { text = "Look at the new button. Does it show the launcher's violet portal icon (not the rune's icon),"
+            .. " with your Rune of Teleportation count in its corner, and look normal (not greyed out or"
+            .. " red)? Type what you see in the Note box.",
+          ask = true, screenshot = "teleport" },
+        { text = "Hover the button. Type what its tooltip shows in the Note box (our wheel's name, the rune,"
+            .. " or nothing), then press Next." },
+        { text = "Click the button. Does the Portal Roulette wheel open? Close it again.", ask = true },
+        { text = "If a reagent vendor is near, buy one Rune of Teleportation (or move one to the bank). Did the"
+            .. " button's number change at once? Press Skip if you can't.", ask = true },
+        switchStep("portals", "Press Switch: the macro now shows item:17032 (Rune of Portals).", "Switch"),
+        reading("portals"),
+        { text = "Does the button now show your Rune of Portals count, still with the launcher's icon? If you"
+            .. " carry none, does it show 0, nothing, or grey out? Type what you see in the Note box.",
+          ask = true, screenshot = "portals" },
+        switchStep("zero", "Press Switch: the macro now shows an item you carry none of (Flash Powder).",
+            "Switch"),
+        reading("zero"),
+        { text = "With none carried: does the button still look normal (not greyed out or red)? Does it show a"
+            .. " 0? Type what you see in the Note box.",
+          ask = true, screenshot = "zero" },
+        { text = "Click it. Does the wheel still open? Close it again.", ask = true },
+        switchStep("plain", "Press Switch: the macro goes back to plain \"/pr\", for comparison.", "Switch"),
+        reading("plain"),
+        { text = "Press Delete: it deletes the test macro, which also takes it off your bar.",
+          button = "Delete", run = deleteCountMacro,
+          check = function() return countMacroIndex() == nil, "test macro deleted" end },
+    })
+end
 
 ------------------------------------------------------------
 -- Load and login: bind the log, record CVars every login (persistence check)
