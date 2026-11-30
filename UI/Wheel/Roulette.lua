@@ -142,17 +142,27 @@ function Roulette:Create()
     -- ActionButtonUseKeyDown). Errors raised between an edge's PreClick and
     -- PostClick were raised by the click itself, on whichever edge ran it;
     -- one caught on the down edge is kept for the up edge (Codex, #60).
-    travel:SetScript("PreClick", function(_, _, down)
-        if down then Roulette.clickError = nil end
+    -- The attempt that waits for the game's answer begins on the first edge
+    -- of the click, before the macro can run (it may run on mouse-down, and
+    -- its failure arrive before the release, Codex, #60).
+    travel:SetScript("PreClick", function(_, mouseButton, down)
+        if mouseButton ~= "LeftButton" then return end
+        if down then Roulette.clickError, Roulette.clickBegun = nil, nil end
         Roulette.errorsAtClick = Roulette.uiErrors or 0
+        if not Roulette.clickBegun then
+            Roulette.clickBegun = true
+            Roulette:BeginTravelAttempt()
+        end
     end)
     travel:SetScript("PostClick", function(_, mouseButton, down)
+        if mouseButton ~= "LeftButton" then return end
         local last = Roulette.lastUIError
         if last and Roulette.errorsAtClick and (Roulette.uiErrors or 0) > Roulette.errorsAtClick then
             Roulette.clickError = last.message
         end
         Roulette.errorsAtClick = nil
-        if down or mouseButton ~= "LeftButton" then return end
+        if down then return end
+        Roulette.clickBegun = nil
         Roulette:OnTravelClick()
     end)
     travel:Hide()
@@ -876,32 +886,23 @@ function Roulette:PickMember(guid)
     SA.RunSyncs()
 end
 
--- Travel was clicked: the secure macro has run (or did nothing: not ready,
--- or preview). The picker closes; the cast is the game's from here.
-function Roulette:OnTravelClick()
+-- The first edge of a Travel click (PreClick): when Travel is live, the
+-- attempt begins, before the macro runs. The picker then waits a moment for
+-- the game's answer: a refusal is shown in it; the scroll's cast going
+-- through closes it; so does silence (a dialog of the game's own, say).
+function Roulette:BeginTravelAttempt()
     local r = self.scroll
     local _, m = ns.Scroll:UnitOf(self.scrollSelected, r and r.members)
-    if self.preview then
-        printf("Preview: the Scroll of Liminal Passage is not used in preview.")
-        return
-    end
-    if not (r and r.state == "ready" and m and m.online) then
-        return -- Travel is inert then: nothing was used
+    if self.preview or not (r and r.state == "ready" and m and m.online) then
+        return false -- Travel is inert then: nothing is used
     end
     self:Trace("scroll travel to " .. tostring(m.name) .. " (" .. tostring(m.unit) .. ")")
     if ns.Sound then ns.Sound:Play("NodeClick") end
-    -- The picker waits a moment for the game's answer: a refusal ("You can't
-    -- use that here": the scroll wants an inn or city, which a sleeping bag's
-    -- rest is not) is shown in it; the scroll's cast starting closes it; so
-    -- does silence (a dialog of the game's own, say).
-    self.scrollError, self.refusedAttempt = nil, nil
+    self.scrollError = nil
     self.travelPending = (self.travelPending or 0) + 1
     local token = self.travelPending
     local now = GetTime()
-    -- errorsAtSent: errors counted when the scroll's request went out. The
-    -- request may have gone during the click itself: from PreClick, then.
-    self.travelAttempt = { token = token, at = now, untilAt = now + self.TRAVEL_WAIT,
-                           errorsAtSent = self.errorsAtClick or self.uiErrors or 0 }
+    self.travelAttempt = { token = token, at = now, untilAt = now + self.TRAVEL_WAIT }
     C_Timer.After(self.TRAVEL_WAIT, function()
         local attempt = Roulette.travelAttempt
         if attempt and attempt.token == token then
@@ -909,9 +910,16 @@ function Roulette:OnTravelClick()
             if not Roulette.scrollError then Roulette:HideScrollPicker() end
         end
     end)
-    -- A client-side refusal is raised while the macro runs, on the edge that
-    -- ran it (caught in PostClick). Counted, not timed, so an error from just
-    -- before the click in the same frame is never taken for it.
+    return true
+end
+
+-- The click is over (PostClick of the up edge): preview says so; a refusal
+-- raised by the macro itself, on whichever edge ran it, is shown.
+function Roulette:OnTravelClick()
+    if self.preview then
+        printf("Preview: the Scroll of Liminal Passage is not used in preview.")
+        return
+    end
     if self.clickError then
         self:ShowScrollRefusal(self.clickError)
     end
@@ -919,48 +927,27 @@ function Roulette:OnTravelClick()
 end
 
 Roulette.TRAVEL_WAIT = 3 -- seconds the picker waits for the game's answer to Travel
-Roulette.REFUSED = "The game refused the scroll." -- its failure, when no message is the scroll's
+Roulette.REFUSED = "The game refused the scroll: both players must be resting at an inn or city."
 
 -- The game's error event carries no item or cast (UI_ERROR_MESSAGE: an error
--- type and its text, 71139), so a message is shown as the scroll's refusal
--- only when the attempt can substantiate it (Codex, #60):
---   * raised during the Travel click itself, on the edge that ran the macro
---     (a client-side refusal: see the PreClick/PostClick pair), or
---   * raised in the same frame as the scroll's own failure event
---     (UNIT_SPELLCAST_FAILED names the spell), after its request went out:
---     the game delivers a server-side refusal and its failure together.
--- The scroll's failure with no such message shows a generic refusal; an
--- error in another frame (another action failing, before or after) is never
--- taken for the scroll's.
+-- type and its text, 71139), so its wording is shown as the scroll's only
+-- when raised by the Travel click itself, on the edge that ran the macro (a
+-- client-side refusal, caught between that edge's PreClick and PostClick:
+-- counted, not timed). A server-side refusal comes later, as the scroll's own
+-- failure event (UNIT_SPELLCAST_FAILED names the spell): it shows the generic
+-- refusal, since a message arriving then can't be told from another action's
+-- (Codex, #60). The game's own red error text still shows as usual.
 function Roulette:OnUIError(message)
     if not API.Readable(message) or type(message) ~= "string" or message == "" then return end
-    local now = GetTime()
     self.uiErrors = (self.uiErrors or 0) + 1
-    self.lastUIError = { message = message, at = now, seq = self.uiErrors }
-    local attempt = self.refusedAttempt
-    if attempt and attempt.failedAt == now and self.scrollError == self.REFUSED then
-        self:ShowScrollRefusal(message) -- the failure came first in this frame
-    end
+    self.lastUIError = { message = message, at = GetTime(), seq = self.uiErrors }
 end
 
--- The scroll's own cast event during the attempt: its request (SENT) marks
--- which errors can be its; its failure shows the refusal.
+-- The scroll's own failure during the attempt: the generic refusal.
 function Roulette:OnScrollCastEvent(failed)
-    local attempt = self.travelAttempt
-    if not attempt then return end
-    if not failed then
-        attempt.errorsAtSent = self.uiErrors or 0
-        return
+    if failed and self.travelAttempt then
+        self:ShowScrollRefusal(self.REFUSED)
     end
-    local now = GetTime()
-    attempt.failedAt = now
-    local last = self.lastUIError
-    local message = self.REFUSED
-    if last and last.seq > attempt.errorsAtSent and last.at == now then
-        message = last.message -- the error came first in this frame
-    end
-    self:ShowScrollRefusal(message)
-    self.refusedAttempt = attempt -- its message may still follow, this frame
 end
 
 function Roulette:ShowScrollRefusal(message)

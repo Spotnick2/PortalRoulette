@@ -183,18 +183,30 @@ eq(travelMacro(), nil, "and Travel is inert")
 WoW.counts[SCROLL] = 2
 refresh()
 
+-- A Travel click as the client runs it: PreClick and PostClick around the
+-- secure action, on the down edge then the up edge (either may run it).
+local function clickTravel()
+    for _, down in ipairs({ true, false }) do
+        travel:GetScript("PreClick")(travel, "LeftButton", down)
+        travel:GetScript("PostClick")(travel, "LeftButton", down)
+    end
+end
+
 -- Travel clicked: the macro ran (the client's). The picker waits a moment
 -- for the game's answer.
 check(travelMacro() ~= nil, "live before the click")
-travel:GetScript("PostClick")(travel, "LeftButton", false)
+clickTravel()
 check(picker:IsShown(), "Travel: the picker waits for the game's answer")
 -- The request alone (UNIT_SPELLCAST_SENT) is no answer: the server may refuse.
 WoW.fire("UNIT_SPELLCAST_SENT", "player", "Karuzo", "cast-1", 434752)
 check(picker:IsShown(), "the request alone keeps it up")
--- The game refuses (a sleeping bag's rest isn't an inn or city): shown.
+-- The server refuses (the scroll's own failure): the generic refusal, which
+-- names the requirement. Its message can't be told from another action's,
+-- even in the same frame, so it is never copied (Codex, #60).
 WoW.fire("UNIT_SPELLCAST_FAILED", "player", "cast-1", 434752)
 WoW.fire("UI_ERROR_MESSAGE", 50, "You can't use that here.")
-eq(picker.hint:GetText(), "You can't use that here.", "the game's refusal is shown in the picker")
+eq(picker.hint:GetText(), R.REFUSED, "a server refusal shows the generic refusal")
+check(R.REFUSED:find("inn or city", 1, true), "which names the requirement")
 local warn = ns.Colors.WARN
 eq(picker.hint._textColor and picker.hint._textColor[1], warn[1], "in the warning colour")
 WoW.advance(4)
@@ -204,84 +216,75 @@ picker.rows[1]:GetScript("OnClick")(picker.rows[1])
 eq(picker.hint:GetText(), "Choose a party member", "a new choice clears the refusal")
 WoW.fire("UI_ERROR_MESSAGE", 50, "Not enough mana")
 eq(picker.hint:GetText(), "Choose a party member", "an error outside Travel's wait is ignored")
--- Errors are the scroll's only when tied to the attempt (Codex, #60): an
--- unrelated one inside the wait, with no scroll cast event near it, is
--- ignored, and the scroll's own refusal after it is still shown.
-travel:GetScript("PostClick")(travel, "LeftButton", false)
+-- An unrelated error inside the wait, in the failure's own frame or not,
+-- is never shown: the generic refusal is (Codex, #60).
+clickTravel()
 WoW.advance(1)
 WoW.fire("UI_ERROR_MESSAGE", 51, "Not enough mana")
 eq(picker.hint:GetText(), "Choose a party member", "an unrelated error in the wait is ignored")
 WoW.fire("UNIT_SPELLCAST_SENT", "player", "Karuzo", "cast-3", 434752)
-WoW.advance(0.3)
+WoW.fire("UI_ERROR_MESSAGE", 51, "Not enough mana") -- same frame as the failure, before it
 WoW.fire("UNIT_SPELLCAST_FAILED", "player", "cast-3", 434752)
-WoW.fire("UI_ERROR_MESSAGE", 50, "You can't use that here.")
-eq(picker.hint:GetText(), "You can't use that here.", "the scroll's own refusal after it is shown")
--- An error in the same frame as the scroll's failure, before it, is its.
-picker.rows[1]:GetScript("OnClick")(picker.rows[1])
-travel:GetScript("PostClick")(travel, "LeftButton", false)
-WoW.fire("UNIT_SPELLCAST_SENT", "player", "Karuzo", "cast-4", 434752)
-WoW.advance(0.5)
-WoW.fire("UI_ERROR_MESSAGE", 50, "Target is not resting.")
-WoW.fire("UNIT_SPELLCAST_FAILED", "player", "cast-4", 434752)
-eq(picker.hint:GetText(), "Target is not resting.", "an error in the failure's frame, before it, is the scroll's")
--- Another action's error in another frame, before or after the failure, is
--- never taken: the failure shows a generic refusal (Codex, #60).
-picker.rows[1]:GetScript("OnClick")(picker.rows[1])
-travel:GetScript("PostClick")(travel, "LeftButton", false)
-WoW.fire("UNIT_SPELLCAST_SENT", "player", "Karuzo", "cast-6", 434752)
-WoW.advance(0.3)
-WoW.fire("UI_ERROR_MESSAGE", 51, "Not enough mana")
-WoW.advance(0.1)
-WoW.fire("UNIT_SPELLCAST_FAILED", "player", "cast-6", 434752)
-eq(picker.hint:GetText(), R.REFUSED, "an error in an earlier frame isn't the scroll's: a generic refusal")
-WoW.advance(0.2)
-WoW.fire("UI_ERROR_MESSAGE", 51, "Not enough mana")
-eq(picker.hint:GetText(), R.REFUSED, "nor one in a later frame")
--- A client-side refusal is raised during the click itself, before PostClick.
+WoW.fire("UI_ERROR_MESSAGE", 51, "Not enough mana") -- same frame, after it
+eq(picker.hint:GetText(), R.REFUSED, "an error sharing the failure's frame isn't copied: generic")
+-- A client-side refusal is raised during the click itself, on the edge
+-- that runs the macro: its own wording is shown.
 picker.rows[1]:GetScript("OnClick")(picker.rows[1])
 WoW.advance(1)
 WoW.fire("UI_ERROR_MESSAGE", 51, "Not enough mana") -- just before the click, same frame
-travel:GetScript("PreClick")(travel, "LeftButton", false)
-travel:GetScript("PostClick")(travel, "LeftButton", false)
+clickTravel()
 eq(picker.hint:GetText(), "Choose a party member", "an error from just before the click isn't the click's")
 picker.rows[1]:GetScript("OnClick")(picker.rows[1])
+travel:GetScript("PreClick")(travel, "LeftButton", true)
+travel:GetScript("PostClick")(travel, "LeftButton", true)
 travel:GetScript("PreClick")(travel, "LeftButton", false)
-WoW.fire("UI_ERROR_MESSAGE", 50, "You can't do that yet.") -- raised by the click's macro
+WoW.fire("UI_ERROR_MESSAGE", 50, "You can't do that yet.") -- the macro, on the up edge
 travel:GetScript("PostClick")(travel, "LeftButton", false)
-eq(picker.hint:GetText(), "You can't do that yet.", "an error raised during the click is the scroll's")
--- Both edges dispatched, the macro running on the down edge
--- (ActionButtonUseKeyDown): its refusal is kept for the up edge (Codex, #60).
+eq(picker.hint:GetText(), "You can't do that yet.", "an error raised by the up edge's macro is the scroll's")
+-- The macro on the down edge (ActionButtonUseKeyDown): its refusal is kept
+-- for the up edge (Codex, #60).
 picker.rows[1]:GetScript("OnClick")(picker.rows[1])
 WoW.advance(0.5)
 travel:GetScript("PreClick")(travel, "LeftButton", true)
-WoW.fire("UI_ERROR_MESSAGE", 50, "Item is not ready yet.") -- the macro, on the down edge
+WoW.fire("UI_ERROR_MESSAGE", 50, "Item is not ready yet.")
 travel:GetScript("PostClick")(travel, "LeftButton", true)
 travel:GetScript("PreClick")(travel, "LeftButton", false)
 travel:GetScript("PostClick")(travel, "LeftButton", false)
 eq(picker.hint:GetText(), "Item is not ready yet.", "a refusal on the down edge is shown after the up edge")
--- And a clean down-edge use leaves nothing for the next click.
+-- The button held down: the scroll's request and its failure arrive before
+-- the release. The attempt began on the down edge, so it is seen (Codex, #60).
 picker.rows[1]:GetScript("OnClick")(picker.rows[1])
 WoW.advance(0.5)
 travel:GetScript("PreClick")(travel, "LeftButton", true)
 travel:GetScript("PostClick")(travel, "LeftButton", true)
+WoW.fire("UNIT_SPELLCAST_SENT", "player", "Karuzo", "cast-7", 434752)
+WoW.advance(0.4)
+WoW.fire("UNIT_SPELLCAST_FAILED", "player", "cast-7", 434752)
+eq(picker.hint:GetText(), R.REFUSED, "a failure before the release is shown")
 travel:GetScript("PreClick")(travel, "LeftButton", false)
 travel:GetScript("PostClick")(travel, "LeftButton", false)
+eq(picker.hint:GetText(), R.REFUSED, "and the release doesn't restart the wait over it")
+WoW.advance(R.TRAVEL_WAIT + 0.1)
+check(picker:IsShown(), "the refusal stays up")
+-- A clean click leaves nothing for the next one.
+picker.rows[1]:GetScript("OnClick")(picker.rows[1])
+WoW.advance(0.5)
+clickTravel()
 eq(picker.hint:GetText(), "Choose a party member", "no error on either edge: nothing shown")
 WoW.advance(R.TRAVEL_WAIT + 0.1)
 check(not picker:IsShown(), "no answer to it: closed after the wait")
 node.button:GetScript("PostClick")(node.button, "LeftButton", false) -- reopened for what follows
 -- Picking another member mid-wait drops the attempt: a late refusal isn't shown.
 picker.rows[1]:GetScript("OnClick")(picker.rows[1])
-travel:GetScript("PostClick")(travel, "LeftButton", false)
+clickTravel()
 WoW.advance(0.2)
 picker.rows[1]:GetScript("OnClick")(picker.rows[1])
 WoW.fire("UNIT_SPELLCAST_FAILED", "player", "cast-5", 434752)
-WoW.fire("UI_ERROR_MESSAGE", 50, "You can't use that here.")
 eq(picker.hint:GetText(), "Choose a party member", "a new choice drops the waiting attempt")
 WoW.advance(R.TRAVEL_WAIT + 0.1)
 check(picker:IsShown(), "and its timer leaves the picker up")
 -- Travel again, and this time the cast goes through: the picker goes.
-travel:GetScript("PostClick")(travel, "LeftButton", false)
+clickTravel()
 WoW.fire("UNIT_SPELLCAST_SENT", "player", "Karuzo", "cast-2", 434752)
 WoW.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-2", 434752)
 check(not picker:IsShown(), "the scroll's cast going through closes the picker")
@@ -289,7 +292,7 @@ check(not travel:IsShown(), "and its secure button")
 eq(R.scrollSelected, KARUZO.guid, "the choice is kept for next time")
 -- No answer at all (a dialog of the game's own): it goes after the wait.
 node.button:GetScript("PostClick")(node.button, "LeftButton", false)
-travel:GetScript("PostClick")(travel, "LeftButton", false)
+clickTravel()
 check(picker:IsShown(), "waiting")
 WoW.advance(R.TRAVEL_WAIT + 0.1)
 check(not picker:IsShown(), "no answer: the picker closes after the wait")
