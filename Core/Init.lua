@@ -179,6 +179,10 @@ local function onOptionChanged(key)
         if ns.db.cityMusic == false then ns.Music:Stop() end
         if R.header then ns.Panels.UpdateMusicButton(R.header.music) end
     end
+    -- The /pr macro's body follows the count option and the reagent state.
+    if key == "actionBarCount" or key == "reagentDisplay" then
+        ns.LauncherButton:RefreshExistingMacro()
+    end
     -- Both entry points off: say where the wheel still opens from.
     if (key == "showLauncher" or key == "showMinimapButton")
         and ns.db.showLauncher == false and ns.db.showMinimapButton == false then

@@ -112,6 +112,10 @@ the dev probe (`Tools/PortalRouletteProbe`, `/fp pr`) before code relies on it.
   camera and the game UI is hidden, all restored on exit, combat, logout and after a crash.
 - Floating launcher (hides once its `/pr` macro is on a bar, or with the `showLauncher` option),
   minimap button (LibDBIcon) and Addon Compartment entry, all hideable.
+- The `actionBarCount` option (off by default, #52) puts a rune count on the `/pr` macro's action
+  button: `#show item:<rune>` above `/pr`, the icon kept (`docs/FOREVER-PROBE.md`, run 5). Plain
+  `/pr` while reagents are free. At 0 the button greys out but still opens the wheel (as chosen).
+  Only the three bodies the addon writes are ever rewritten.
 - `/pr preview` renders the whole wheel on a low-level character with no castable actions.
 - **Glass suite integration, only when Glass UI is loaded** (`Core/GlassUI.lua`, `UI/UtilityButton.lua`).
   Without Glass UI nothing is asked, reported or registered, and the addon looks and behaves as on its own.

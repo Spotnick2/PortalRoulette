@@ -21,6 +21,7 @@
 local _, ns = ...
 
 local Music = {
+    hovered = nil, -- the destination whose bead is hovered, played or not
     playing = nil, -- the FileDataID this addon started and hasn't stopped
     city = nil,    -- the destination it belongs to
     handle = nil,  -- PlaySoundFile's handle when it plays as a sound
@@ -56,15 +57,34 @@ function Music:AsSound()
     return ns.db and ns.db.cityMusicAlways == true and not self:GameMusicOn()
 end
 
+-- Stops what this addon plays, keeping the hovered city: for a replay the
+-- other way when the Music setting changes.
+function Music:StopPlayback()
+    if not self.playing then
+        return
+    end
+    local handle = self.handle
+    self.playing, self.city, self.handle = nil, nil, nil
+    if handle then
+        if type(StopSound) == "function" then pcall(StopSound, handle, self.FADE_MS) end
+    elseif type(StopMusic) == "function" then
+        pcall(StopMusic)
+    end
+    trace("music stop")
+end
+
 -- Hovered: play the destination's theme, or stop ours when it has none (a
--- destination without music never keeps the previous city's).
+-- destination without music never keeps the previous city's). The hovered
+-- city is kept apart from what plays (Codex, #58): a start the client
+-- refuses can still be tried the other way when the Music setting changes.
 function Music:Play(id)
     local file = id and ns.Destinations.MUSIC[id]
     if not file or not self:Enabled() or InCombatLockdown() then
         self:Stop()
         return false
     end
-    self:Stop()
+    self:StopPlayback()
+    self.hovered = id
     if self:AsSound() then
         if type(PlaySoundFile) ~= "function" then return false end
         local channel = ns.Sound and ns.Sound:GetChannel() or "SFX"
@@ -90,29 +110,23 @@ end
 -- the way the setting now calls for (as music, or as the fallback's sound),
 -- without waiting for the next hover (Codex, #58).
 function Music:OnMusicSettingChanged()
-    local id = self.city
+    local id = self.hovered
     if not id then return end
-    local asSound = self:AsSound()
-    if (asSound and self.handle) or (not asSound and not self.handle) then
-        return -- already played the right way
+    if self.playing then
+        local asSound = self:AsSound()
+        if (asSound and self.handle) or (not asSound and not self.handle) then
+            return -- already played the right way
+        end
     end
-    self:Stop()
+    -- Playing the other way, or nothing playing (a refused start): try again.
     self:Play(id)
 end
 
--- Left the bead, the wheel closed, combat, or muted: the zone's music back.
+-- Left the bead, the wheel closed, combat, or muted: nothing hovered any
+-- more, and the zone's music back.
 function Music:Stop()
-    if not self.playing then
-        return
-    end
-    local handle = self.handle
-    self.playing, self.city, self.handle = nil, nil, nil
-    if handle then
-        if type(StopSound) == "function" then pcall(StopSound, handle, self.FADE_MS) end
-    elseif type(StopMusic) == "function" then
-        pcall(StopMusic)
-    end
-    trace("music stop")
+    self.hovered = nil
+    self:StopPlayback()
 end
 
 -- The mute button and the options page.

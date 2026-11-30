@@ -40,6 +40,7 @@ ns.Constants = {
         lockLauncher = false,
         launcherScale = 1.35,
         launcherGlow = "blue",
+        actionBarCount = "off", -- the /pr macro's rune count: "off", "teleport" or "portal" (#52)
         actionBarPromptDismissed = false,
         showMinimapButton = true,
         showCompartment = true,

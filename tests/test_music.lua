@@ -225,6 +225,43 @@ eq(#WoW.music, before2, "another CVar changes nothing")
 R:OnNodeLeave(sw)
 WoW.fire("CVAR_UPDATE", "Sound_EnableMusic", "1")
 eq(ns.Music.playing, nil, "nothing hovered: a change starts nothing")
+-- A refused first start still remembers the hovered city (Codex, #58): the
+-- setting changing tries it the other way.
+WoW.musicRefused = true
+R:OnNodeEnter(sw)
+eq(ns.Music.playing, nil, "PlayMusic refused: nothing playing")
+eq(ns.Music.hovered, "stormwind", "but the hovered city is kept")
+WoW.cvars.Sound_EnableMusic = "0"
+WoW.fire("CVAR_UPDATE", "Sound_EnableMusic", "0")
+check(ns.Music.handle ~= nil, "music off after a refusal: the fallback plays the theme")
+WoW.musicRefused = false
+R:OnNodeLeave(sw)
+eq(ns.Music.hovered, nil, "leaving forgets the hovered city")
+-- And the reverse: the fallback refused, then the music comes back on.
+WoW.soundRefused = true
+R:OnNodeEnter(sw)
+eq(ns.Music.playing, nil, "PlaySoundFile refused: nothing playing")
+WoW.cvars.Sound_EnableMusic = "1"
+WoW.fire("CVAR_UPDATE", "Sound_EnableMusic", "1")
+eq(WoW.musicNow, MUSIC.stormwind, "music on after a refused sound: PlayMusic plays the theme")
+WoW.soundRefused = false
+R:OnNodeLeave(sw)
+-- Closing and combat forget the hovered city too.
+WoW.musicRefused = true
+R:OnNodeEnter(sw)
+R:Close()
+WoW.advance(1)
+eq(ns.Music.hovered, nil, "closing forgets the hovered city")
+WoW.musicRefused = false
+H.slash("PORTALROULETTE", "")
+WoW.musicRefused = true
+R:OnNodeEnter(sw)
+WoW.enterCombat()
+eq(ns.Music.hovered, nil, "combat forgets the hovered city")
+WoW.leaveCombat()
+WoW.musicRefused = false
+WoW.advance(1)
+H.slash("PORTALROULETTE", "")
 ns.db.cityMusicAlways = false
 R:Close()
 WoW.advance(1)
