@@ -137,12 +137,21 @@ function Roulette:Create()
         function() Roulette:HideScrollPicker() end)
     local travel = SA.Create(root, "PortalRouletteScrollTravel")
     travel:SetFrameLevel(self.scrollPicker:GetFrameLevel() + 20)
-    -- PreClick runs before the secure action: errors raised between it and
-    -- PostClick were raised by the click itself.
-    travel:SetScript("PreClick", function()
+    -- PreClick and PostClick run around the secure action on BOTH edges
+    -- (AnyDown, AnyUp): the macro runs on one of them (the down edge with
+    -- ActionButtonUseKeyDown). Errors raised between an edge's PreClick and
+    -- PostClick were raised by the click itself, on whichever edge ran it;
+    -- one caught on the down edge is kept for the up edge (Codex, #60).
+    travel:SetScript("PreClick", function(_, _, down)
+        if down then Roulette.clickError = nil end
         Roulette.errorsAtClick = Roulette.uiErrors or 0
     end)
     travel:SetScript("PostClick", function(_, mouseButton, down)
+        local last = Roulette.lastUIError
+        if last and Roulette.errorsAtClick and (Roulette.uiErrors or 0) > Roulette.errorsAtClick then
+            Roulette.clickError = last.message
+        end
+        Roulette.errorsAtClick = nil
         if down or mouseButton ~= "LeftButton" then return end
         Roulette:OnTravelClick()
     end)
@@ -885,7 +894,7 @@ function Roulette:OnTravelClick()
     -- use that here": the scroll wants an inn or city, which a sleeping bag's
     -- rest is not) is shown in it; the scroll's cast starting closes it; so
     -- does silence (a dialog of the game's own, say).
-    self.scrollError = nil
+    self.scrollError, self.refusedAttempt = nil, nil
     self.travelPending = (self.travelPending or 0) + 1
     local token = self.travelPending
     local now = GetTime()
@@ -900,42 +909,42 @@ function Roulette:OnTravelClick()
             if not Roulette.scrollError then Roulette:HideScrollPicker() end
         end
     end)
-    -- A client-side refusal is raised while the macro runs: between PreClick
-    -- and this PostClick. Counted, not timed, so an error from just before
-    -- the click in the same frame is never taken for it.
-    local last = self.lastUIError
-    if last and self.errorsAtClick and (self.uiErrors or 0) > self.errorsAtClick then
-        self:ShowScrollRefusal(last.message)
+    -- A client-side refusal is raised while the macro runs, on the edge that
+    -- ran it (caught in PostClick). Counted, not timed, so an error from just
+    -- before the click in the same frame is never taken for it.
+    if self.clickError then
+        self:ShowScrollRefusal(self.clickError)
     end
-    self.errorsAtClick = nil
+    self.clickError = nil
 end
 
-Roulette.TRAVEL_WAIT = 3       -- seconds the picker waits for the game's answer to Travel
-Roulette.ERROR_NEAR_CAST = 0.5 -- an error this close to the scroll's own cast event is its
+Roulette.TRAVEL_WAIT = 3 -- seconds the picker waits for the game's answer to Travel
+Roulette.REFUSED = "The game refused the scroll." -- its failure, when no message is the scroll's
 
 -- The game's error event carries no item or cast (UI_ERROR_MESSAGE: an error
--- type and its text, 71139), so an error is the scroll's only when it can be
--- tied to the current Travel attempt (Codex, #60):
---   * raised during the Travel click itself (a client-side refusal: counted
---     between PreClick and PostClick), or
---   * raised after the scroll's own request went out AND within
---     ERROR_NEAR_CAST of its failure event, before or after it (a server-side
---     refusal: UNIT_SPELLCAST_FAILED names the spell).
--- Anything else in the wait (another spell failing, say) is ignored.
+-- type and its text, 71139), so a message is shown as the scroll's refusal
+-- only when the attempt can substantiate it (Codex, #60):
+--   * raised during the Travel click itself, on the edge that ran the macro
+--     (a client-side refusal: see the PreClick/PostClick pair), or
+--   * raised in the same frame as the scroll's own failure event
+--     (UNIT_SPELLCAST_FAILED names the spell), after its request went out:
+--     the game delivers a server-side refusal and its failure together.
+-- The scroll's failure with no such message shows a generic refusal; an
+-- error in another frame (another action failing, before or after) is never
+-- taken for the scroll's.
 function Roulette:OnUIError(message)
     if not API.Readable(message) or type(message) ~= "string" or message == "" then return end
     local now = GetTime()
     self.uiErrors = (self.uiErrors or 0) + 1
     self.lastUIError = { message = message, at = now, seq = self.uiErrors }
-    local attempt = self.travelAttempt
-    if not (attempt and now <= attempt.untilAt) then return end
-    if attempt.failedAt and now - attempt.failedAt <= self.ERROR_NEAR_CAST then
-        self:ShowScrollRefusal(message)
+    local attempt = self.refusedAttempt
+    if attempt and attempt.failedAt == now and self.scrollError == self.REFUSED then
+        self:ShowScrollRefusal(message) -- the failure came first in this frame
     end
 end
 
 -- The scroll's own cast event during the attempt: its request (SENT) marks
--- which errors can be its; its failure takes the last such error, if close.
+-- which errors can be its; its failure shows the refusal.
 function Roulette:OnScrollCastEvent(failed)
     local attempt = self.travelAttempt
     if not attempt then return end
@@ -946,9 +955,12 @@ function Roulette:OnScrollCastEvent(failed)
     local now = GetTime()
     attempt.failedAt = now
     local last = self.lastUIError
-    if last and last.seq > attempt.errorsAtSent and now - last.at <= self.ERROR_NEAR_CAST then
-        self:ShowScrollRefusal(last.message)
+    local message = self.REFUSED
+    if last and last.seq > attempt.errorsAtSent and last.at == now then
+        message = last.message -- the error came first in this frame
     end
+    self:ShowScrollRefusal(message)
+    self.refusedAttempt = attempt -- its message may still follow, this frame
 end
 
 function Roulette:ShowScrollRefusal(message)
