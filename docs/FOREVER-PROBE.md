@@ -282,3 +282,6 @@ The addon itself on the owner's Horde mage, partied with their alt Karuzo, with 
   plays 8180772, the zone around the tower where Atiesh's portal lands.
 - Testing tip: `PlayMusic` is silent with the game's Music off, and a `PlaySoundFile` handle that
   is never stopped keeps playing under the next test. Restart all sound between tests.
+- **The scroll's node** plays file 53237 on hover (the owner's pick). Like 53569, no sound kit on
+  Forever references it, but this one is heard in game (owner, 71139). So the older files vary:
+  53189 (Gnomeregan) and 53237 play, 53569 doesn't. Check each one by ear.

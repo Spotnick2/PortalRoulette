@@ -61,8 +61,8 @@ Destinations.MUSIC = {
     dalaran = 8285946,       -- intro 1685 "Dalaran City Intro", kit 291657
     karazhan = 8180772,      -- Deadwind Pass: ZoneMusic 2 "Zone-EvilForest", kit 2524
     -- The Scroll of Liminal Passage's node (#59): the owner's pick, an older
-    -- file no sound kit on Forever references (as 53569, silent, was; but
-    -- 53189, Gnomeregan's, plays): confirm by ear.
+    -- file no sound kit on Forever references, heard in game (owner, 71139).
+    -- Not every such file plays: 53569 was accepted but silent.
     scroll = 53237,
 }
 
