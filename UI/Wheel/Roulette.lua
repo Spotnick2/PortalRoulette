@@ -33,7 +33,8 @@ ns.Roulette = Roulette
 -- (docs/mockups/forever-layout.png): capitals at 12, 3 and 6 inside the
 -- disc, Dalaran at 9, Karazhan a satellite outside the disc at about
 -- 4 o'clock, linked to the rim. Horde has no Dalaran (Alliance only, #53):
--- a tripod at 12, 4 and 8, and Karazhan in its gap at about 2 o'clock.
+-- a tripod at 12, 4 and 8. Karazhan stays at 4 o'clock outside the rim, on
+-- Undercity's ray: its link reads as that spoke's extension (owner).
 -- Capitals take the clocks in Destinations.LIST order.
 local LAYOUTS = {
     [ns.Constants.FACTION_ALLIANCE] = {
@@ -46,7 +47,7 @@ local LAYOUTS = {
     [ns.Constants.FACTION_HORDE] = {
         capitals = { 12, 4, 8 },
         bonus = {
-            karazhan = { clock = 2, radius = "OUTER_RADIUS", outer = true },
+            karazhan = { clock = 4, radius = "OUTER_RADIUS", outer = true },
         },
     },
 }
