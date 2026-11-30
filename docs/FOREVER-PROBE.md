@@ -262,3 +262,13 @@ The addon itself on the owner's Horde mage, partied with their alt Karuzo, with 
 - No Lua error from the scroll's node, picker or Travel (Bugsy: nothing after 12:40).
 - Not measured yet: the game's error texts when the other player isn't resting or is out of
   reach, and any cooldown after a use.
+
+### Karazhan's music (#57, #60; build 71139, 2026-11-30)
+
+- Season of Discovery's Karazhan Crypts file 6653571 played as a sound (`willPlay true`, trace), but
+  the owner heard nothing over 4 s of hovering. It's ambient ("General - Walk"), probably with a
+  quiet opening.
+- TBC's Karazhan opera music, **FileDataID 53569** ("Zone-KarazhanOperaWalk"), has no SoundKitEntry
+  and no ZoneMusic set on Forever, but the client carries the file: `/run print(PlayMusic(53569))`
+  printed `true`, and `PlaySoundFile(53569, "Master")` printed `true` with a handle (owner,
+  14:12). It's now Karazhan's music.
