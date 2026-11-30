@@ -216,3 +216,24 @@ release to 0.6 s after, so quick clicks on neighbouring buttons share them:
 checks PASS (CVar to 0, combat tests, CVar back to 1). The seven casting cases gave 2 edges and 1
 cast each (the ActionButtonUseKeyDown = 0 row); the `type2` button's left-click, the toy and
 `item1="16"` gave 0 casts.
+
+## Run 5: a rune count on the launcher macro (#52; build 71139, 2026-11-30)
+
+`/fp steps pr macrocount`, level-44 Horde mage, 9 Runes of Teleportation and 5 Runes of Portals.
+All 17 steps done, both checks PASS. A character macro with the launcher's icon (5929586) and
+`#show item:<id>` above `/pr`, on a Blizzard action bar:
+
+| Body | Texture | `GetActionDisplayCount` | `IsUsableAction` | Seen in game |
+|---|---|---|---|---|
+| `#show item:17031` + `/pr` | 5929586 | "9" | true, false | **our icon with "9"**; the wheel opens |
+| `#show item:17032` + `/pr` | 5929586 | "5" | true, false | our icon with "5" |
+| `#show item:5140` + `/pr` (none carried) | 5929586 | "0" | **false**, false | **greyed out**, "0"; a click **still opens the wheel** |
+| `/pr` | 5929586 | "" | true, false | as today |
+
+- **The macro keeps its own icon.** The `#show` item gives the count, not the texture.
+- `IsItemAction` and `IsStackableAction` are true with `#show`, `IsConsumableAction` false;
+  `GetMacroItem` names the item.
+- **The count follows the bags at once:** a Rune of Teleportation bought with the button on the
+  bar changed its number straight away.
+- **The tooltip is the macro's name** ("PR Probe Count"), not the item's.
+- **At 0 the button greys out**, as a spell lacking its reagent does, but the macro still runs.
