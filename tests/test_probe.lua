@@ -281,6 +281,15 @@ C_ActionBar = {
 WoW.counts[17032], WoW.counts[5140] = 3, 0
 H.fp("steps pr macrocount")
 rec = ForeverProbeDB.steps.records["PortalRouletteProbe/macrocount"]
+-- A macro of the player's that bears the name is never overwritten (Codex, #54).
+macros[130] = { name = "PR Probe Count", icon = 134400, body = "/say mine" }
+S.Run()
+eq(macros[130].body, "/say mine", "macrocount 1: a player's macro with the name is left alone")
+eq(macros[130].icon, 134400, "macrocount 1: and keeps its icon")
+eq(rec.at, 1, "macrocount 1: the step stays, for a Retry")
+check(rec.results[1] and (rec.results[1].lastError or ""):find("didn't make", 1, true), "macrocount 1: it says why")
+eq(onCursor, nil, "macrocount 1: nothing goes on the cursor")
+macros[130] = nil
 S.Run()
 eq(macros[121] and macros[121].body, "#show item:17031\n/pr", "macrocount 1: the test macro shows the teleport rune")
 eq(macros[121].icon, 5929586, "macrocount 1: with the launcher's icon")

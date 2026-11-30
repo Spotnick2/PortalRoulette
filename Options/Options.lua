@@ -91,6 +91,45 @@ local function cycle(parent, anchor, key, label, choices)
     return b
 end
 
+-- A radio group: a label, then one check button per choice on a row, only
+-- the current one ticked. Picking one sets it directly, where a cycle would
+-- pass through the others (each a live change: the /pr macro's body, #54).
+-- choices = { { value, text }, ... }
+local function radio(parent, anchor, key, label, choices)
+    local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    fs:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -8)
+    fs:SetText(label)
+    local buttons, first, prev = {}, nil, nil
+    local function refresh()
+        local current = ns.db[key]
+        local matched = false
+        for _, b in ipairs(buttons) do
+            local on = b.value == current
+            matched = matched or on
+            b:SetChecked(on)
+        end
+        if not matched and buttons[1] then buttons[1]:SetChecked(true) end
+    end
+    for _, c in ipairs(choices) do
+        local cb = checkbox(parent, c[2])
+        if prev then
+            cb:SetPoint("LEFT", prev.label, "RIGHT", 12, 0)
+        else
+            cb:SetPoint("TOPLEFT", fs, "BOTTOMLEFT", -2, -2)
+            first = cb
+        end
+        cb.value = c[1]
+        cb:SetScript("OnClick", function()
+            if ns.db[key] ~= c[1] then set(key, c[1]) end
+            refresh()
+        end)
+        buttons[#buttons + 1] = cb
+        prev = cb
+    end
+    controls[#controls + 1] = refresh
+    return first, buttons
+end
+
 local function stepper(parent, anchor, key, label, minV, maxV, step, fmt)
     local minus = button(parent, "-")
     minus:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -6)
@@ -169,8 +208,8 @@ local function build()
     a = cycle(panel, a, "launcherGlow", "Launcher glow", {
         { "blue", "Blue pulse" }, { "alert", "Spell alert (yellow)" }, { "off", "Off" } })
     a = stepper(panel, a, "launcherScale", "Launcher scale", 0.6, 2.0, 0.05, "%.2f")
-    a = cycle(panel, a, "actionBarCount", "Rune count on the action bar", {
-        { "off", "Off" }, { "teleport", "Rune of Teleportation" }, { "portal", "Rune of Portals" } })
+    a = radio(panel, a, "actionBarCount", "Rune count on the action bar", {
+        { "off", "Off" }, { "teleport", "Teleportation" }, { "portal", "Portals" } })
 
     h = heading(panel, "Group broadcast", a, 0, -18)
     a = toggle(panel, h, "broadcastPortals", "Announce portals")

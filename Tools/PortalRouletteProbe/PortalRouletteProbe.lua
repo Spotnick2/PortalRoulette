@@ -1043,6 +1043,22 @@ local function countMacroIndex()
     return ok and type(index) == "number" and index > 0 and index or nil
 end
 
+-- The test macro is ours only while its body is one of ours: a macro of the
+-- player's that happens to bear the name is never edited or deleted (Codex, #54).
+local function isProbeBody(body)
+    for _, b in pairs(COUNT_BODIES) do
+        if body == b then return true end
+    end
+    return false
+end
+local function ownedCountMacro()
+    local index = countMacroIndex()
+    if not index then return nil end
+    local ok, _, _, body = pcall(GetMacroInfo, index)
+    if ok and isProbeBody(body) then return index end
+    error("a macro named \"" .. COUNT_MACRO .. "\" that this probe didn't make is there: rename it, then Retry", 0)
+end
+
 -- The first action slot holding the test macro.
 local function countMacroSlot()
     local index = countMacroIndex()
@@ -1095,7 +1111,7 @@ end
 -- Creates the test macro (or puts its first body back) and puts it on the cursor.
 local function createCountMacro()
     needOutOfCombat()
-    local index = countMacroIndex()
+    local index = ownedCountMacro()
     if index then
         index = EditMacro(index, nil, LAUNCHER_ICON, COUNT_BODIES.teleport) or countMacroIndex()
     else
@@ -1110,7 +1126,7 @@ end
 -- the bar updates after the edit, not during it.
 local function switchCountMacro(variant)
     needOutOfCombat()
-    local index = countMacroIndex()
+    local index = ownedCountMacro()
     if not index then error("the test macro is gone: go Back to its first step", 0) end
     countReads[variant] = nil
     EditMacro(index, nil, nil, COUNT_BODIES[variant])
@@ -1120,7 +1136,7 @@ end
 
 local function deleteCountMacro()
     needOutOfCombat()
-    local index = countMacroIndex()
+    local index = ownedCountMacro()
     if index then DeleteMacro(index) end
     return countMacroIndex() == nil
 end

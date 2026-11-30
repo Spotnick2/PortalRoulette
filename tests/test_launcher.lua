@@ -216,6 +216,32 @@ eq(macro.body, TELEPORT_BODY, "a new macro is created with the count")
 ns.db.actionBarCount = "off"
 ns.Options.OnChanged("actionBarCount")
 eq(macro.body, "/pr", "off: plain /pr again")
+-- The options page picks the rune with a radio group: Off straight to
+-- Portals writes the portal body only, never the teleport one (Codex, #54).
+PortalRouletteOptions:Show()
+local radios = {}
+for _, f in ipairs(WoW.frames) do
+    if f._type == "CheckButton" and f.value ~= nil then radios[f.value] = f end
+end
+check(radios.off and radios.teleport and radios.portal, "the options page has the three choices")
+check(radios.off:GetChecked() and not radios.portal:GetChecked(), "Off is ticked by default")
+local bodies = {}
+local spyEdit = EditMacro
+EditMacro = function(index, name, icon, body, ...)
+    if body then bodies[#bodies + 1] = body end
+    return spyEdit(index, name, icon, body, ...)
+end
+radios.portal:SetChecked(true)
+radios.portal:GetScript("OnClick")(radios.portal)
+EditMacro = spyEdit
+eq(ns.db.actionBarCount, "portal", "one click picks Portals")
+eq(#bodies, 1, "a single macro edit")
+eq(bodies[1], PORTAL_BODY, "and it is the portal body")
+check(radios.portal:GetChecked() and not radios.off:GetChecked() and not radios.teleport:GetChecked(),
+    "only Portals is ticked")
+radios.off:GetScript("OnClick")(radios.off)
+eq(macro.body, "/pr", "Off from the page: plain /pr")
+PortalRouletteOptions:Hide()
 
 -- A refused EditMacro never aborts the launcher.
 local realEdit = EditMacro
