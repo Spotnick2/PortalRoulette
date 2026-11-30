@@ -389,6 +389,7 @@ function Panels.CreateInfoPill(root)
     local pill = CreateFrame("Frame", nil, root)
     pill:SetSize(250, 52)
     pill:SetFrameLevel(root:GetFrameLevel() + 40)
+    pill:SetClampedToScreen(true)
     pill.glass = Skin:Pill(pill)
     local top = pill.glass.top or pill
     pill.line1 = Skin:Font(top, 13, "LEFT")
@@ -422,6 +423,24 @@ local function textWidth(fs)
     return widest
 end
 
+-- Would the pill, put on `side` of the node `gap` px away, stay on screen?
+-- Measured from the node's stationary button, in the pill's own scale (the
+-- pill and the buttons share the root). True when anything is unknown.
+local function fitsOnScreen(pill, node, side, gap)
+    local s, us = pill:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    local left, right = node.button:GetLeft(), node.button:GetRight()
+    local screenL, screenR = UIParent:GetLeft(), UIParent:GetRight()
+    if not (left and right and screenL and screenR and s and us and s > 0) then
+        return true
+    end
+    screenL, screenR = screenL * us / s, screenR * us / s
+    local w = pill:GetWidth()
+    if side == "RIGHT" then
+        return right + gap + w <= screenR
+    end
+    return left - gap - w >= screenL
+end
+
 function Panels.ShowInfo(pill, node, discCenter, lines)
     pill.line1:SetText(lines[1] or "")
     pill.line2:SetText(lines[2] or "")
@@ -429,14 +448,22 @@ function Panels.ShowInfo(pill, node, discCenter, lines)
     local w = math.max(textWidth(pill.line1), textWidth(pill.line2)) + INFO_PAD + 2
     pill:SetSize(math.max(INFO_MIN_W, math.min(INFO_MAX_W, math.ceil(w))), h)
     pill:ClearAllPoints()
-    local side = Layout.Side(node.clock or 0)
-    if side == "LEFT" then
-        pill:SetPoint("RIGHT", node.button, "LEFT", -30, 0)
-    elseif side == "RIGHT" then
-        pill:SetPoint("LEFT", node.button, "RIGHT", 30, 0)
-    else
-        pill:SetPoint("LEFT", node.button, "RIGHT", 24, 0)
+    -- Its side of the disc, unless it would leave the screen there and fits
+    -- on the other: a large wheel scale put Karazhan's pill past the right
+    -- edge (owner, UI scale 1.25). Clamped to the screen as a backstop.
+    local clockSide = Layout.Side(node.clock or 0)
+    local side = clockSide == "LEFT" and "LEFT" or "RIGHT"
+    local gap = (clockSide == "LEFT" or clockSide == "RIGHT") and 30 or 24
+    local other = side == "LEFT" and "RIGHT" or "LEFT"
+    if not fitsOnScreen(pill, node, side, gap) and fitsOnScreen(pill, node, other, gap) then
+        side = other
     end
+    if side == "LEFT" then
+        pill:SetPoint("RIGHT", node.button, "LEFT", -gap, 0)
+    else
+        pill:SetPoint("LEFT", node.button, "RIGHT", gap, 0)
+    end
+    pill.side = side
     pill:Show()
 end
 

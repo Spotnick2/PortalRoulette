@@ -168,6 +168,22 @@ local longest = math.max(R.info.line1:GetStringWidth(), R.info.line2:GetStringWi
 check(R.info:GetWidth() >= math.min(440, longest + 24), "the info pill is as wide as its longer line")
 check(R.info:GetWidth() >= 250 and R.info:GetWidth() <= 440, "within 250 and 440 px")
 R:OnNodeLeave(sw)
+-- On screen: an outer node near the right edge (a large wheel scale) gets
+-- its pill on the left instead; with room, it stays on its side.
+check(R.info:IsClampedToScreen(), "the info pill is clamped to the screen")
+local kz = nodeFor("karazhan")
+UIParent._left, UIParent._right = 0, 1600
+kz.button._left, kz.button._right = 1300, 1364
+R:OnNodeEnter(kz)
+eq(R.info.side, "LEFT", "no room on the right: the pill goes to the left")
+local point, rel, relPoint = R.info:GetPoint(1)
+check(point == "RIGHT" and rel == kz.button and relPoint == "LEFT", "anchored to the node's left")
+R:OnNodeLeave(kz)
+kz.button._left, kz.button._right = 900, 964
+R:OnNodeEnter(kz)
+eq(R.info.side, "RIGHT", "room on the right: its own side")
+R:OnNodeLeave(kz)
+UIParent._left, UIParent._right, kz.button._left, kz.button._right = nil, nil, nil, nil
 eq(ns.Node.ModeOf("LeftButton"), ns.Mode.PORTAL, "swapped: the left button is the portal")
 eq(ns.Node.ModeOf("RightButton"), ns.Mode.TELEPORT, "swapped: the right button is the teleport")
 eq(ns.Node.ModeOf("MiddleButton"), nil, "another button casts nothing")
