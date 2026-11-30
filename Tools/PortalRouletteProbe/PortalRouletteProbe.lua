@@ -1025,10 +1025,9 @@ end
 -- own, never the addon's "Portal Roulette" one, deleted at the end.
 ------------------------------------------------------------
 
--- The test macro's base name. A run takes the first of "PR Probe Count",
--- "PR Probe Count2" ... "PR Probe Count9" that no macro has (names stay under
--- the client's 16 characters).
-local COUNT_MACRO = "PR Probe Count"
+-- The test macro's name prefix: a run's macro is "PR Probe <4 digits>", a
+-- name no macro has (under the client's 16 characters).
+local COUNT_MACRO = "PR Probe"
 local LAUNCHER_ICON = 5929586 -- the launcher macro's icon (UI/LauncherButton.lua)
 -- Flash Powder: a stackable reagent a mage carries none of, for the zero case.
 local NONE_CARRIED = 5140
@@ -1041,12 +1040,17 @@ local COUNT_BODIES = {
 local COUNT_ITEMS = { teleport = 17031, portals = 17032, zero = NONE_CARRIED }
 local countReads = {} -- variant -> true once its read is saved
 
--- Ownership (Codex, #54): the macro a run created, by name, recorded per
--- character in PortalRouletteProbeDB.countMacros[<player GUID>]. The saved
--- table is the account's while the macro is the character's, so one
--- character's unfinished run never authorizes an edit on another's macros.
--- A run never takes a name some macro already has, so a macro of the
--- player's is never edited or deleted, whatever its body.
+-- Ownership (Codex, #54): only the macro this session's run created. Its
+-- name is unique to the run ("PR Probe <4 digits>", one no macro has) and is
+-- kept in memory only, never saved: no record outlives a /reload or reaches
+-- another character, and after a reload the run starts again from its first
+-- step. It is the run's name AND the exact body the run last wrote: the
+-- record is dropped as soon as that macro is missing or holds anything else,
+-- so a macro the player made, even under the same name with a plain /pr in
+-- place of the run's, is never edited or deleted.
+local runName -- the name of the macro this session's run created, or nil
+local runBody -- the body the run last wrote to it
+
 local function isProbeBody(body)
     for _, b in pairs(COUNT_BODIES) do
         if body == b then return true end
@@ -1054,52 +1058,36 @@ local function isProbeBody(body)
     return false
 end
 
-local function me()
-    local ok, guid = pcall(UnitGUID, "player")
-    return ok and type(guid) == "string" and guid or nil
-end
-local function records()
-    local db = DB()
-    if type(db.countMacros) ~= "table" then db.countMacros = {} end
-    return db.countMacros
-end
 local function indexOf(name)
     if not name then return nil end
     local ok, index = pcall(GetMacroIndexByName, name)
     return ok and type(index) == "number" and index > 0 and index or nil
 end
-local function ourName()
-    local guid = me()
-    return guid and records()[guid] or nil
-end
-local function forget()
-    local guid = me()
-    if guid then records()[guid] = nil end
-end
+local function ourName() return runName end
 
 local function countMacroIndex()
-    return indexOf(ourName())
+    return indexOf(runName)
 end
 
--- This character's test macro while it still has one of the probe's bodies;
--- nil (and the record forgotten) when it is gone or was rewritten by hand.
+-- The run's test macro while it still holds the body the run last wrote; nil
+-- (and the record dropped) when it is gone or was replaced or rewritten.
 local function ownedCountMacro()
     local index = countMacroIndex()
     if index then
         local ok, _, _, body = pcall(GetMacroInfo, index)
-        if ok and isProbeBody(body) then return index end
+        if ok and body == runBody and isProbeBody(body) then return index end
     end
-    forget()
+    runName, runBody = nil, nil
     return nil
 end
 
--- The first test-macro name no macro of this character has.
+-- A run-specific name no macro has.
 local function freeName()
-    for i = 1, 9 do
-        local name = i == 1 and COUNT_MACRO or COUNT_MACRO .. i
+    for _ = 1, 50 do
+        local name = COUNT_MACRO .. " " .. math.random(1000, 9999)
         if not indexOf(name) then return name end
     end
-    error("every \"" .. COUNT_MACRO .. "\" name (up to 9) is taken: delete one, then Retry", 0)
+    error("no free \"" .. COUNT_MACRO .. " ####\" name: Retry", 0)
 end
 
 -- The first action slot holding the test macro.
@@ -1154,15 +1142,14 @@ end
 -- Creates the test macro (or puts its first body back) and puts it on the cursor.
 local function createCountMacro()
     needOutOfCombat()
-    local guid = me()
-    if not guid then error("no player GUID yet: Retry in a moment", 0) end
-    local index, name = ownedCountMacro(), ourName()
+    local index, name = ownedCountMacro(), runName
     if index then
         index = EditMacro(index, nil, LAUNCHER_ICON, COUNT_BODIES.teleport) or countMacroIndex()
+        runBody = COUNT_BODIES.teleport
     else
         name = freeName()
         index = CreateMacro(name, LAUNCHER_ICON, COUNT_BODIES.teleport, true)
-        if index and index ~= 0 then records()[guid] = name end
+        if index and index ~= 0 then runName, runBody = name, COUNT_BODIES.teleport end
     end
     if not index or index == 0 then error("no macro made: are the character macro slots full?", 0) end
     PickupMacro(index)
@@ -1177,17 +1164,18 @@ local function switchCountMacro(variant)
     if not index then error("the test macro is gone: go Back to its first step", 0) end
     countReads[variant] = nil
     EditMacro(index, nil, nil, COUNT_BODIES[variant])
+    runBody = COUNT_BODIES[variant]
     C_Timer.After(1, function() readCountMacro(variant) end)
     return (COUNT_BODIES[variant]:gsub("\n", "\\n"))
 end
 
 local function deleteCountMacro()
     needOutOfCombat()
-    local name = ourName()
+    local name = runName
     local index = ownedCountMacro()
     if index then DeleteMacro(index) end
-    local gone = indexOf(name) == nil or not index
-    if gone then forget() end
+    local gone = not index or indexOf(name) == nil
+    if gone then runName, runBody = nil, nil end
     return gone
 end
 
@@ -1432,10 +1420,10 @@ do
     end
     Probe:Steps("macrocount", {
         title = "A rune count on the launcher macro (#52)",
-        { text = "Out of combat: press Create. It makes a character macro \"" .. COUNT_MACRO .. "\" (or the"
-            .. " next free name: one of yours is never touched) (\"#show"
-            .. " item:17031\" above \"/pr\", with the launcher's icon) and puts it on your cursor. Drop it on an"
-            .. " empty action-bar slot you can see.",
+        { text = "Out of combat: press Create. It makes a character macro \"" .. COUNT_MACRO .. " <4 digits>\""
+            .. " (\"#show item:17031\" above \"/pr\", with the launcher's icon) and puts it on your cursor. Drop"
+            .. " it on an empty action-bar slot you can see. After a /reload, start again from here: a test"
+            .. " macro left behind by an earlier run is yours to delete.",
           button = "Create", run = createCountMacro },
         { text = "Waiting for the macro on an action bar.", timeout = 120,
           wait = function()

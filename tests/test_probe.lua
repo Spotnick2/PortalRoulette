@@ -282,46 +282,43 @@ C_ActionBar = {
     IsUsableAction = function() return true, false end,
 }
 WoW.counts[17032], WoW.counts[5140] = 3, 0
--- Ownership (Codex, #54): a run's macro is recorded by name under the
--- character's GUID, and a run never takes a name some macro already has.
+-- Ownership (Codex, #54): only the macro this session's run created, under a
+-- name unique to the run, kept in memory only.
 local CM = ns._test.countMacro
-local A, B = "Player-1-0000000A", "Player-1-0000000B"
-local guid = A
-function UnitGUID(unit) if unit == "player" then return guid end end
--- A player's macro with the name, even with a probe body (a hand-made /pr launcher).
+local RUN_NAME = "^PR Probe %d%d%d%d$"
+-- A player's macros are never taken, whatever their body (a plain /pr too).
 macros[130] = { name = "PR Probe Count", icon = 5929586, body = "/pr" }
-eq(CM.create(), "PR Probe Count2", "a taken name: the run takes the next free one")
-eq(macros[130].body, "/pr", "the player's same-name macro is left alone")
-eq(macros[130].icon, 5929586, "and keeps its icon")
-eq(db.countMacros[A], "PR Probe Count2", "the run's name is recorded for this character")
+local name = CM.create()
+check(type(name) == "string" and name:find(RUN_NAME), "a run takes a name of its own: " .. tostring(name))
+eq(CM.name(), name, "and keeps it")
+eq(macros[130].body, "/pr", "the player's macro is left alone")
+eq(db.countMacros, nil, "nothing is saved: no record can outlive a /reload or reach another character")
+eq(db.countMacroMade, nil, "not even a flag")
+-- Codex's case: the run is abandoned, its macro deleted by hand, and a macro
+-- with the same name and a plain /pr made in its place before a retry.
+local idx = macroIndex(name)
+macros[idx] = nil
+macros[140] = { name = name, icon = 5929586, body = "/pr" }
+local again = CM.create()
+check(again ~= name and again:find(RUN_NAME), "the retry takes a new name: " .. tostring(again))
+eq(macros[140].body, "/pr", "the replacement is never overwritten")
 check(CM.delete(), "the run deletes its own macro")
-check(macros[130] ~= nil, "and never the player's")
-eq(db.countMacros[A], nil, "the record goes with it")
--- An unfinished run on character A authorizes nothing on character B.
-macros = {}
-eq(CM.create(), "PR Probe Count", "A: a run creates its macro")
-local macrosA = macros
-macros, guid = { [130] = { name = "PR Probe Count", icon = 5929586, body = "/pr" } }, B
-eq(CM.index(), nil, "B: A's record is not B's")
-check(CM.delete(), "B: nothing of B's to delete")
-eq(macros[130].body, "/pr", "B: B's same-name macro survives A's unfinished run")
-eq(CM.create(), "PR Probe Count2", "B: B's run takes a free name")
-eq(macros[130].body, "/pr", "B: and leaves B's macro alone")
-CM.delete()
-check(macros[130] ~= nil and macroIndex("PR Probe Count2") == 0, "B: only B's run macro is deleted")
-macros, guid = macrosA, A
-eq(CM.index(), 121, "A: A's run still finds its own macro")
--- A run macro rewritten by hand is not the probe's any more.
-macros[121].body = "/say mine"
-CM.delete()
-eq(macros[121] and macros[121].body, "/say mine", "a run macro rewritten by hand is never deleted")
-eq(db.countMacros[A], nil, "and is forgotten")
+check(macros[140] ~= nil and macros[130] ~= nil, "and never the replacement or the player's")
+eq(macroIndex(again), 0, "the run's macro is gone")
+eq(CM.name(), nil, "and so is the record")
+-- Replaced in place before the probe next looks: not ours any more.
+name = CM.create()
+macros[macroIndex(name)].body = "/pr"
+macros[macroIndex(name)].icon = 134400
+check(CM.delete(), "a replaced run macro: nothing of ours to delete")
+check(macroIndex(name) > 0, "the replacement survives the cleanup")
+eq(CM.name(), nil, "and the record is dropped")
 macros = {}
 
 H.fp("steps pr macrocount")
 rec = ForeverProbeDB.steps.records["PortalRouletteProbe/macrocount"]
 S.Run()
-eq(db.countMacros[A], "PR Probe Count", "macrocount 1: the run's macro is recorded for this character")
+check((CM.name() or ""):find(RUN_NAME), "macrocount 1: the run's macro has a name of its own")
 eq(macros[121] and macros[121].body, "#show item:17031\n/pr", "macrocount 1: the test macro shows the teleport rune")
 eq(macros[121].icon, 5929586, "macrocount 1: with the launcher's icon")
 eq(onCursor, 121, "macrocount 1: on the cursor")
@@ -368,7 +365,7 @@ S.Poll()
 check(db.macrocount_plain ~= nil, "macrocount 16: the plain read is saved")
 S.Run()        -- 17: delete
 check(macros[121] == nil, "macrocount 17: the test macro is deleted")
-eq(db.countMacros[A], nil, "macrocount 17: and the record of it goes")
+eq(CM.name(), nil, "macrocount 17: and the record of it goes")
 eq(rec.status, "done", "macrocount: done")
 
 -- Clearing: the saved results go, the log is emptied IN PLACE (the host
