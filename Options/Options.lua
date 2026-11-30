@@ -144,6 +144,7 @@ local function build()
     a = toggle(panel, h, "soundsEnabled", "Sounds")
     a = toggle(panel, a, "hoverSoundsEnabled", "Hover sounds")
     a = toggle(panel, a, "cityMusic", "City music on hover (also the note by the gear)")
+    a = toggle(panel, a, "cityMusicAlways", "Even when the game's music is off (on the volume channel)")
     a = cycle(panel, a, "soundTheme", "Sound set", {
         { "addon", "Portal Roulette" }, { "game", "Game UI sounds" } })
     a = cycle(panel, a, "soundChannel", "Volume channel", {

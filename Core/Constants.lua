@@ -42,6 +42,7 @@ ns.Constants = {
         showCompartment = true,
         soundsEnabled = true,
         cityMusic = true, -- a destination's music while its bead is hovered (#57)
+        cityMusicAlways = false, -- with the game's music off, play it as a sound (#57)
         hoverSoundsEnabled = true,
         animationsEnabled = true,
         idleAnimationsEnabled = true,

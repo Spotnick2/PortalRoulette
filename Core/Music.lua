@@ -1,5 +1,5 @@
 -- ============================================================
--- Music: a destination's music while its bead is hovered (#57).
+-- Music: a destination's signature theme while its bead is hovered (#57).
 --
 -- Gnomesweeper's measured recipe (its Sounds.lua and docs/SOUNDS.md):
 --   * PlayMusic(fileID) replaces the zone's music until StopMusic(); it
@@ -9,9 +9,13 @@
 --     shared music, not our handle. The zone's music then comes back.
 --   * While ours plays, a zone event plays it again: the client may start
 --     the zone's music on a sub-zone change.
+-- With the game's music off (Sound_EnableMusic 0) PlayMusic is silent. The
+-- cityMusicAlways option then plays the theme as a sound instead:
+-- PlaySoundFile(fileID, channel) on the addon's sound channel (porting guide:
+-- FileDataIDs play through it), stopped with StopSound(handle, fade).
 -- The owner's choices: on by default (the note by the gear mutes it, saved
--- as cityMusic), the music stops when the pointer leaves the bead, one of
--- the city's files at random on each hover. Never in combat.
+-- as cityMusic), the theme stops when the pointer leaves the bead. Never in
+-- combat.
 -- ============================================================
 
 local _, ns = ...
@@ -19,8 +23,11 @@ local _, ns = ...
 local Music = {
     playing = nil, -- the FileDataID this addon started and hasn't stopped
     city = nil,    -- the destination it belongs to
+    handle = nil,  -- PlaySoundFile's handle when it plays as a sound
 }
 ns.Music = Music
+
+Music.FADE_MS = 600 -- the sound fallback's fade-out on leave
 
 function Music:Enabled()
     return not (ns.db and ns.db.cityMusic == false)
@@ -34,23 +41,46 @@ local function trace(what)
     if ns.Roulette and ns.Roulette.Trace then ns.Roulette:Trace(what) end
 end
 
--- Hovered: play one of the destination's files, or stop ours when it has
--- none (a destination without music never keeps the previous city's).
+-- Is the game's music on? Unknown (no CVar API, a secret) counts as on: the
+-- normal PlayMusic path, which the game's own setting governs.
+function Music:GameMusicOn()
+    local get = C_CVar and C_CVar.GetCVar
+    if type(get) ~= "function" then return true end
+    local ok, value = pcall(get, "Sound_EnableMusic")
+    if not ok or not ns.API.Readable(value) then return true end
+    return value ~= "0"
+end
+
+-- The game's music off and the option on: as a sound, on the addon's channel.
+function Music:AsSound()
+    return ns.db and ns.db.cityMusicAlways == true and not self:GameMusicOn()
+end
+
+-- Hovered: play the destination's theme, or stop ours when it has none (a
+-- destination without music never keeps the previous city's).
 function Music:Play(id)
-    local files = id and ns.Destinations.MUSIC[id]
-    if not files or #files == 0 or not self:Enabled() or InCombatLockdown()
-        or type(PlayMusic) ~= "function" then
+    local file = id and ns.Destinations.MUSIC[id]
+    if not file or not self:Enabled() or InCombatLockdown() then
         self:Stop()
         return false
     end
-    local file = files[math.random(#files)]
-    local ok, willPlay = pcall(PlayMusic, file)
-    if not ok then
-        trace("music " .. tostring(id) .. " " .. file .. " THREW " .. tostring(willPlay))
-        return false
+    self:Stop()
+    if self:AsSound() then
+        if type(PlaySoundFile) ~= "function" then return false end
+        local channel = ns.Sound and ns.Sound:GetChannel() or "SFX"
+        local ok, willPlay, handle = pcall(PlaySoundFile, file, channel)
+        trace("music " .. tostring(id) .. " " .. file .. " as sound on " .. channel .. ": "
+            .. (ok and ("willPlay " .. tostring(willPlay)) or ("THREW " .. tostring(willPlay))))
+        if not ok or not willPlay then return false end
+        self.playing, self.city, self.handle = file, id, handle
+        return true
     end
+    if type(PlayMusic) ~= "function" then return false end
+    local ok, willPlay = pcall(PlayMusic, file)
+    trace("music " .. tostring(id) .. " " .. file .. ": "
+        .. (ok and ("willPlay " .. tostring(willPlay)) or ("THREW " .. tostring(willPlay))))
+    if not ok then return false end
     self.playing, self.city = file, id
-    trace("music " .. tostring(id) .. " " .. file .. " willPlay " .. tostring(willPlay))
     return true
 end
 
@@ -59,8 +89,11 @@ function Music:Stop()
     if not self.playing then
         return
     end
-    self.playing, self.city = nil, nil
-    if type(StopMusic) == "function" then
+    local handle = self.handle
+    self.playing, self.city, self.handle = nil, nil, nil
+    if handle then
+        if type(StopSound) == "function" then pcall(StopSound, handle, self.FADE_MS) end
+    elseif type(StopMusic) == "function" then
         pcall(StopMusic)
     end
     trace("music stop")
@@ -77,8 +110,9 @@ end
 function Music:Initialize()
     local Events = ns.Events
     Events:Register("PLAYER_REGEN_DISABLED", function() Music:Stop() end)
+    -- Only for PlayMusic: a sound isn't the zone's music to take back.
     local function reassert()
-        if Music.playing and type(PlayMusic) == "function" then
+        if Music.playing and not Music.handle and type(PlayMusic) == "function" then
             pcall(PlayMusic, Music.playing)
         end
     end

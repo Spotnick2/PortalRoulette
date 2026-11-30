@@ -1,5 +1,6 @@
--- City music on hover (#57): a city's music while its bead is hovered, the
--- zone's back on leave, close and combat; the header's note mutes it.
+-- City music on hover (#57): a city's signature theme while its bead is
+-- hovered, the zone's back on leave, close and combat; the header's note
+-- mutes it; with the game's music off, an option plays it as a sound.
 
 dofile("tests/wow_stubs.lua")
 local H = dofile("tests/harness.lua")
@@ -24,16 +25,15 @@ local function nodeFor(id)
         if r and r.id == id then return node end
     end
 end
-local function isOneOf(file, list)
-    for _, f in ipairs(list) do if f == file then return true end end
-    return false
-end
+local function isOneOf(file, want) return file == want end
 
--- Every destination has music, as FileDataIDs.
+-- Every destination has its theme, one FileDataID each, all different.
+local seenFiles = {}
 for _, id in ipairs({ "stormwind", "ironforge", "darnassus", "orgrimmar", "undercity", "thunder_bluff",
     "dalaran", "karazhan" }) do
-    check(type(MUSIC[id]) == "table" and #MUSIC[id] > 0, id .. " has music")
-    for _, f in ipairs(MUSIC[id] or {}) do check(type(f) == "number" and f > 0, id .. ": a file ID") end
+    check(type(MUSIC[id]) == "number" and MUSIC[id] > 0, id .. " has its theme")
+    check(not seenFiles[MUSIC[id]], id .. ": its own file")
+    seenFiles[MUSIC[id]] = true
 end
 
 -- On by default; the note sits between the title and the gear.
@@ -67,16 +67,12 @@ R:OnNodeEnter(nodeFor("karazhan"))
 check(isOneOf(WoW.musicNow, MUSIC.karazhan), "Karazhan plays the Karazhan Crypts music")
 R:OnNodeLeave(nodeFor("karazhan"))
 
--- One of the city's files at random, on each hover.
-local seen = {}
-for _ = 1, 60 do
+-- The same theme on every hover: the city's signature, not a random file.
+for _ = 1, 5 do
     R:OnNodeEnter(sw)
-    seen[WoW.musicNow] = true
+    eq(WoW.musicNow, MUSIC.stormwind, "Stormwind's theme every time")
     R:OnNodeLeave(sw)
 end
-local n = 0
-for _ in pairs(seen) do n = n + 1 end
-check(n > 1, "different Stormwind files over many hovers (" .. n .. ")")
 
 -- A zone event while ours plays: played again (the client may restart the
 -- zone's music on a sub-zone change). None while it doesn't.
@@ -137,6 +133,43 @@ before = #WoW.music
 ns.Music:Play("stormwind")
 eq(#WoW.music, before, "nothing plays in combat")
 WoW.leaveCombat()
+
+-- The game's music off: PlayMusic would be silent. By default the city music
+-- stays the game's (PlayMusic, silent); the option plays it as a sound on the
+-- addon's channel, faded out on leave.
+H.slash("PORTALROULETTE", "")
+eq(ns.db.cityMusicAlways, false, "playing with the game's music off is an option, off by default")
+WoW.cvars.Sound_EnableMusic = "0"
+local sounds = #WoW.sounds
+R:OnNodeEnter(sw)
+eq(WoW.musicNow, MUSIC.stormwind, "option off: PlayMusic, the game's setting decides")
+eq(#WoW.sounds, sounds, "option off: no sound")
+R:OnNodeLeave(sw)
+ns.db.cityMusicAlways = true
+local musicCalls = #WoW.music
+R:OnNodeEnter(sw)
+eq(#WoW.music, musicCalls, "option on, game music off: not PlayMusic")
+eq(WoW.sounds[#WoW.sounds], MUSIC.stormwind, "the theme plays as a sound")
+local handle = ns.Music.handle
+check(handle ~= nil, "with its handle")
+local zoneCalls = #WoW.music
+WoW.fire("ZONE_CHANGED")
+eq(#WoW.music, zoneCalls, "a zone event doesn't replay a sound as music")
+stops = WoW.musicStops
+R:OnNodeLeave(sw)
+local last = WoW.stoppedSounds[#WoW.stoppedSounds]
+check(last and last[1] == handle and last[2] == ns.Music.FADE_MS, "leaving fades the sound out by its handle")
+eq(WoW.musicStops, stops, "and never calls StopMusic for it")
+-- The game's music on: the option changes nothing, PlayMusic as before.
+WoW.cvars.Sound_EnableMusic = "1"
+sounds = #WoW.sounds
+R:OnNodeEnter(ifg)
+eq(WoW.musicNow, MUSIC.ironforge, "game music on: PlayMusic, option or not")
+eq(#WoW.sounds, sounds, "and no sound")
+R:OnNodeLeave(ifg)
+ns.db.cityMusicAlways = false
+R:Close()
+WoW.advance(1)
 
 -- Nothing of it reaches chat.
 local chat = { unpack(WoW.chat) } -- a snapshot: a failed check prints to chat

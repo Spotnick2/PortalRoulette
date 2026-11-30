@@ -382,7 +382,14 @@ DEFAULT_CHAT_FRAME = { AddMessage = function(_, msg) print(msg) end }
 function SendChatMessage(msg, channel) WoW.sent[#WoW.sent + 1] = { msg, channel } end
 function IsShiftKeyDown() return false end
 WoW.sounds = {}
-function PlaySoundFile(path) WoW.sounds[#WoW.sounds + 1] = path return true end
+-- PlaySoundFile returns willPlay and a handle; StopSound(handle, fadeMs).
+WoW.soundHandles, WoW.stoppedSounds = 0, {}
+function PlaySoundFile(path)
+    WoW.sounds[#WoW.sounds + 1] = path
+    WoW.soundHandles = WoW.soundHandles + 1
+    return true, WoW.soundHandles
+end
+function StopSound(handle, fade) WoW.stoppedSounds[#WoW.stoppedSounds + 1] = { handle, fade } end
 function PlaySound(kit) WoW.sounds[#WoW.sounds + 1] = kit return true end
 -- Music (both in the 71139 dump): what PlayMusic was given, in order, and
 -- what plays now (nil once StopMusic hands the zone's music back).

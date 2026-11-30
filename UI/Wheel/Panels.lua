@@ -60,7 +60,11 @@ local function musicTooltip(b)
         GameTooltip:SetText("City music: muted", 1, 1, 1)
         GameTooltip:AddLine("Click to hear each city's music when you hover it.", 0.8, 0.85, 0.95, true)
     end
-    GameTooltip:AddLine("The game's Music setting and volume apply.", 0.6, 0.65, 0.75, true)
+    if ns.db and ns.db.cityMusicAlways then
+        GameTooltip:AddLine("With the game's music off, it plays on the addon's volume channel.", 0.6, 0.65, 0.75, true)
+    else
+        GameTooltip:AddLine("The game's Music setting and volume apply.", 0.6, 0.65, 0.75, true)
+    end
     GameTooltip:Show()
 end
 
