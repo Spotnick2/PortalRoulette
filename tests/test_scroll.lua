@@ -268,6 +268,24 @@ travel:GetScript("PostClick")(travel, "LeftButton", false)
 eq(picker.hint:GetText(), R.REFUSED, "and the release doesn't restart the wait over it")
 WoW.advance(R.TRAVEL_WAIT + 0.1)
 check(picker:IsShown(), "the refusal stays up")
+-- Held past the wait with the macro on release (ActionButtonUseKeyDown 0):
+-- the timeout starts on release, so Travel is still there to be used
+-- (Codex, #60).
+picker.rows[1]:GetScript("OnClick")(picker.rows[1])
+WoW.advance(0.5)
+travel:GetScript("PreClick")(travel, "LeftButton", true)
+travel:GetScript("PostClick")(travel, "LeftButton", true)
+WoW.advance(R.TRAVEL_WAIT + 0.5) -- still held
+check(picker:IsShown(), "held past the wait: the picker stays")
+check(travelMacro() ~= nil, "and Travel is still armed for the release")
+travel:GetScript("PreClick")(travel, "LeftButton", false)
+travel:GetScript("PostClick")(travel, "LeftButton", false) -- the macro runs here
+check(picker:IsShown(), "released: waiting for the answer from now")
+WoW.advance(R.TRAVEL_WAIT - 0.5)
+check(picker:IsShown(), "not before the wait after release")
+WoW.advance(0.6)
+check(not picker:IsShown(), "no answer after release: closed")
+node.button:GetScript("PostClick")(node.button, "LeftButton", false) -- reopened for what follows
 -- A clean click leaves nothing for the next one.
 picker.rows[1]:GetScript("OnClick")(picker.rows[1])
 WoW.advance(0.5)

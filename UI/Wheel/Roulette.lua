@@ -900,17 +900,25 @@ function Roulette:BeginTravelAttempt()
     if ns.Sound then ns.Sound:Play("NodeClick") end
     self.scrollError = nil
     self.travelPending = (self.travelPending or 0) + 1
-    local token = self.travelPending
-    local now = GetTime()
-    self.travelAttempt = { token = token, at = now, untilAt = now + self.TRAVEL_WAIT }
+    self.travelAttempt = { token = self.travelPending, at = GetTime() }
+    return true
+end
+
+-- The no-answer timeout starts on release, once the macro has run on
+-- either edge: a press held past it (cast on release) never loses Travel
+-- before it is used (Codex, #60).
+function Roulette:StartTravelTimeout()
+    local attempt = self.travelAttempt
+    if not attempt or attempt.timing then return end
+    attempt.timing = true
+    local token = attempt.token
     C_Timer.After(self.TRAVEL_WAIT, function()
-        local attempt = Roulette.travelAttempt
-        if attempt and attempt.token == token then
+        local current = Roulette.travelAttempt
+        if current and current.token == token then
             Roulette.travelAttempt = nil
             if not Roulette.scrollError then Roulette:HideScrollPicker() end
         end
     end)
-    return true
 end
 
 -- The click is over (PostClick of the up edge): preview says so; a refusal
@@ -924,6 +932,9 @@ function Roulette:OnTravelClick()
         self:ShowScrollRefusal(self.clickError)
     end
     self.clickError = nil
+    -- Still waiting for the game's answer (no refusal, no cast yet): from
+    -- now on, for TRAVEL_WAIT.
+    self:StartTravelTimeout()
 end
 
 Roulette.TRAVEL_WAIT = 3 -- seconds the picker waits for the game's answer to Travel
