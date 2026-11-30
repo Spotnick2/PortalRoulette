@@ -426,8 +426,10 @@ function PlaySound(kit) WoW.sounds[#WoW.sounds + 1] = kit return true end
 -- Music (both in the 71139 dump): what PlayMusic was given, in order, and
 -- what plays now (nil once StopMusic hands the zone's music back).
 WoW.music, WoW.musicNow, WoW.musicStops = {}, nil, 0
+-- WoW.musicRefused makes it refuse (return false, play nothing).
 function PlayMusic(file)
     WoW.music[#WoW.music + 1] = file
+    if WoW.musicRefused then return false end
     WoW.musicNow = file
     return true
 end

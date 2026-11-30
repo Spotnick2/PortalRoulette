@@ -75,6 +75,13 @@ check(not R.bonusSlots.dalaran.placed, "Horde: the Dalaran slot is never placed"
 for _, node in ipairs(R.slots) do
     check(node.appear and node.disappear, "every slot has its animations")
 end
+-- /pr debug dumps every slot, the unplaced one too, and gets to its end
+-- (Codex, #56: the Dalaran slot's nil clock aborted it).
+local debugOk, debugErr = pcall(H.slash, "PORTALROULETTE", "debug")
+check(debugOk, "Horde: /pr debug doesn't error: " .. tostring(debugErr))
+check(H.messagesMatching("%(not placed%)") > 0, "Horde: the unplaced slot is labelled")
+check(H.messagesMatching("Hearth orb") > 0, "Horde: the dump reaches the hearth orb")
+check(H.messagesMatching("effects: updater") > 0, "Horde: and its end")
 check(pcall(R.Close, R), "Horde: closing doesn't error")
 WoW.advance(1)
 check(pcall(R.Open, R), "Horde: reopening doesn't error")
