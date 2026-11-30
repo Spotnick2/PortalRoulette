@@ -1,12 +1,14 @@
 # Portal Roulette
 
+![Portal Roulette: mage travel for WoW Forever](https://raw.githubusercontent.com/Spotnick2/PortalRoulette/main/docs/screenshots/banner.jpg)
+
 **Portal Roulette** puts every mage teleport and portal on one frosted-glass wheel, for **World of
 Warcraft: Forever**.
 
 Open the wheel, then left-click a destination to teleport or right-click it to open a portal. That's
 the default: *Swap clicks* in the options turns it round. Your hearthstone sits in the middle.
 
-![Portal Roulette on a Horde mage](https://raw.githubusercontent.com/Spotnick2/PortalRoulette/main/docs/screenshots/hero.jpg)
+![Portal Roulette in game, on a Horde mage](https://raw.githubusercontent.com/Spotnick2/PortalRoulette/main/docs/screenshots/hero.jpg)
 
 ## Features
 
@@ -49,14 +51,24 @@ the default: *Swap clicks* in the options turns it round. Your hearthstone sits 
 
 ## Screenshots
 
+**Opening the wheel:** the game UI steps aside and your character turns to face the camera.
+When a teleport starts casting, the camera swings back behind you. Below, the top of the
+wheel at full size:
+
+![Opening the wheel, hovering destinations, then starting a teleport](https://raw.githubusercontent.com/Spotnick2/PortalRoulette/main/docs/screenshots/opening.gif)
+
 **One wheel per faction**, Horde and Alliance:
 
 ![The Horde and Alliance wheels](https://raw.githubusercontent.com/Spotnick2/PortalRoulette/main/docs/screenshots/wheels.jpg)
 
-**Before and after learning**: unlearned destinations are greyed out. Hovering a destination shows
-both spells and what they need:
+**Join a party member** with a Scroll of Liminal Passage: pick who, then **Travel**:
 
-![An unlearned wheel and the hover tooltip](https://raw.githubusercontent.com/Spotnick2/PortalRoulette/main/docs/screenshots/states.jpg)
+![The party picker next to the wheel](https://raw.githubusercontent.com/Spotnick2/PortalRoulette/main/docs/screenshots/scroll.jpg)
+
+**Hovering a destination** shows both spells, which click casts each, and the runes the
+portal needs:
+
+![The info line shown on hover](https://raw.githubusercontent.com/Spotnick2/PortalRoulette/main/docs/screenshots/hover.jpg)
 
 **The launcher** glows until you drag it onto an action bar:
 
