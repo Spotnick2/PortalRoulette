@@ -1,11 +1,15 @@
 """Build the README screenshots from raw in-game shots.
 
-    python Tools/make_screenshots.py <screenshots folder>
+    python Tools/make_screenshots.py [<screenshots folder>]
 
-Crops only the addon (no chat, unit frames or other player names) and
-writes JPEGs to docs/screenshots/. Crop boxes are measured on a 2000 px
-wide view and scaled to each shot's real size (WoW saves at screen
-resolution, e.g. 3840x2160).
+Crops only the addon (no chat, unit frames or other players' names),
+pixelates the party member's name in the picker, and writes JPEGs to
+docs/screenshots/. Boxes are measured in pixels on a 3840 px wide shot and
+scaled to each shot's real size (WoW saves at screen resolution).
+
+hero.jpg, wheels.jpg and scroll.jpg come from the v1.4.0 shots (build 71139).
+states.jpg and launcher.jpg are older (v1.0, _classic_beta_), and their source
+shots are gone. Retake them before rebuilding those two.
 """
 
 import os
@@ -16,29 +20,43 @@ from PIL import Image
 OUT = os.path.join(os.path.dirname(__file__), "..", "docs", "screenshots")
 
 SHOTS = {
-    "horde": "WoWScrnShot_100526_174843.jpg",      # Horde wheel, preview
-    "hero": "WoWScrnShot_100526_174851.jpg",       # troll + wheel, full frame
-    "unlearned": "WoWScrnShot_100526_175113.jpg",  # Alliance, nothing learned
-    "alliance": "WoWScrnShot_100526_175124.jpg",   # Alliance wheel, preview
-    "hover": "WoWScrnShot_100526_175138.jpg",      # hover tooltip on Stormwind
-    "launcher": "WoWScrnShot_100526_175241.jpg",   # launcher spell alert + prompt
+    "hero": "WoWScrnShot_113026_150710.jpg",      # Horde tripod, full frame (an NPC's nameplate only)
+    "horde": "WoWScrnShot_113026_150251.jpg",     # Horde tripod, no party, plain rock behind the disc
+    "picker": "WoWScrnShot_113026_150445.jpg",    # inn, party picker, Travel ready
+    "alliance": "WoWScrnShot_113026_150556.jpg",  # Alliance diamond, preview
 }
 
-WHEEL_BOX = (1085, 215, 1610, 775)     # header, disc, Karazhan, reagent strip
-HOVER_BOX = (1085, 215, 1600, 775)
-LAUNCHER_BOX = (385, 595, 590, 745)    # prompt + launcher only
+REFERENCE_WIDTH = 3840
 
-
-REFERENCE_WIDTH = 2000
+# Header (and the PREVIEW tag above it), disc, both satellites, reagent strip.
+WHEEL_BOX = (1900, 255, 3345, 1585)
+# The same, widened left to take in the party picker.
+PICKER_BOX = (1430, 255, 3345, 1585)
+# The party member's name: in their row, and in "Travel to <Name>".
+PICKER_NAMES = [(1548, 876, 1640, 920), (1740, 1026, 1824, 1068)]
 
 
 def load(folder, key):
     return Image.open(os.path.join(folder, SHOTS[key])).convert("RGB")
 
 
-def crop(img, box):
+def scaled(img, box):
     k = img.width / REFERENCE_WIDTH
-    return img.crop(tuple(round(v * k) for v in box))
+    return tuple(round(v * k) for v in box)
+
+
+def pixelate(img, boxes, block=12):
+    for box in boxes:
+        box = scaled(img, box)
+        region = img.crop(box)
+        w, h = region.size
+        small = region.resize((max(1, w // block), max(1, h // block)), Image.BILINEAR)
+        img.paste(small.resize((w, h), Image.NEAREST), box[:2])
+    return img
+
+
+def crop(img, box):
+    return img.crop(scaled(img, box))
 
 
 def side_by_side(images, gap=12, background=(14, 18, 28)):
@@ -65,11 +83,10 @@ def main(folder):
     save(load(folder, "hero"), "hero.jpg", width=1400)
     save(side_by_side([crop(load(folder, "horde"), WHEEL_BOX),
                        crop(load(folder, "alliance"), WHEEL_BOX)]), "wheels.jpg", width=1100)
-    save(side_by_side([crop(load(folder, "unlearned"), WHEEL_BOX),
-                       crop(load(folder, "hover"), HOVER_BOX)]), "states.jpg", width=1100)
-    save(crop(load(folder, "launcher"), LAUNCHER_BOX), "launcher.jpg", width=400)
+    picker = pixelate(load(folder, "picker"), PICKER_NAMES)
+    save(crop(picker, PICKER_BOX), "scroll.jpg", width=900)
 
 
 if __name__ == "__main__":
     main(sys.argv[1] if len(sys.argv) > 1 else
-         r"C:\Program Files (x86)\World of Warcraft\_classic_beta_\Screenshots")
+         r"C:\Program Files (x86)\World of Warcraft\_forever_\Screenshots")

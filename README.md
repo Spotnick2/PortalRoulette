@@ -53,6 +53,10 @@ the default: *Swap clicks* in the options turns it round. Your hearthstone sits 
 
 ![The Horde and Alliance wheels](https://raw.githubusercontent.com/Spotnick2/PortalRoulette/main/docs/screenshots/wheels.jpg)
 
+**Join a party member** with a Scroll of Liminal Passage: pick who, then **Travel**:
+
+![The party picker next to the wheel](https://raw.githubusercontent.com/Spotnick2/PortalRoulette/main/docs/screenshots/scroll.jpg)
+
 **Before and after learning**: unlearned destinations are greyed out. Hovering a destination shows
 both spells and what they need:
 
