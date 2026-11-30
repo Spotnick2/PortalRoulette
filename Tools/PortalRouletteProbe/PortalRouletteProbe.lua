@@ -1025,6 +1025,9 @@ end
 -- own, never the addon's "Portal Roulette" one, deleted at the end.
 ------------------------------------------------------------
 
+-- The test macro's base name. A run takes the first of "PR Probe Count",
+-- "PR Probe Count2" ... "PR Probe Count9" that no macro has (names stay under
+-- the client's 16 characters).
 local COUNT_MACRO = "PR Probe Count"
 local LAUNCHER_ICON = 5929586 -- the launcher macro's icon (UI/LauncherButton.lua)
 -- Flash Powder: a stackable reagent a mage carries none of, for the zero case.
@@ -1038,31 +1041,65 @@ local COUNT_BODIES = {
 local COUNT_ITEMS = { teleport = 17031, portals = 17032, zero = NONE_CARRIED }
 local countReads = {} -- variant -> true once its read is saved
 
-local function countMacroIndex()
-    local ok, index = pcall(GetMacroIndexByName, COUNT_MACRO)
-    return ok and type(index) == "number" and index > 0 and index or nil
-end
-
--- The test macro is ours only if this probe created it: CreateMacro records
--- that in the saved table (it survives a /reload), DeleteMacro clears it. A
--- macro of the player's bearing the name, whatever its body (a plain /pr
--- too), is never edited or deleted (Codex, #54).
+-- Ownership (Codex, #54): the macro a run created, by name, recorded per
+-- character in PortalRouletteProbeDB.countMacros[<player GUID>]. The saved
+-- table is the account's while the macro is the character's, so one
+-- character's unfinished run never authorizes an edit on another's macros.
+-- A run never takes a name some macro already has, so a macro of the
+-- player's is never edited or deleted, whatever its body.
 local function isProbeBody(body)
     for _, b in pairs(COUNT_BODIES) do
         if body == b then return true end
     end
     return false
 end
-local NOT_OURS = "a macro named \"" .. COUNT_MACRO .. "\" that this probe didn't make is there: rename it, then Retry"
+
+local function me()
+    local ok, guid = pcall(UnitGUID, "player")
+    return ok and type(guid) == "string" and guid or nil
+end
+local function records()
+    local db = DB()
+    if type(db.countMacros) ~= "table" then db.countMacros = {} end
+    return db.countMacros
+end
+local function indexOf(name)
+    if not name then return nil end
+    local ok, index = pcall(GetMacroIndexByName, name)
+    return ok and type(index) == "number" and index > 0 and index or nil
+end
+local function ourName()
+    local guid = me()
+    return guid and records()[guid] or nil
+end
+local function forget()
+    local guid = me()
+    if guid then records()[guid] = nil end
+end
+
+local function countMacroIndex()
+    return indexOf(ourName())
+end
+
+-- This character's test macro while it still has one of the probe's bodies;
+-- nil (and the record forgotten) when it is gone or was rewritten by hand.
 local function ownedCountMacro()
     local index = countMacroIndex()
-    if not index then
-        DB().countMacroMade = nil -- gone (deleted by hand): nothing of ours left
-        return nil
+    if index then
+        local ok, _, _, body = pcall(GetMacroInfo, index)
+        if ok and isProbeBody(body) then return index end
     end
-    local ok, _, _, body = pcall(GetMacroInfo, index)
-    if DB().countMacroMade and ok and isProbeBody(body) then return index end
-    error(NOT_OURS, 0)
+    forget()
+    return nil
+end
+
+-- The first test-macro name no macro of this character has.
+local function freeName()
+    for i = 1, 9 do
+        local name = i == 1 and COUNT_MACRO or COUNT_MACRO .. i
+        if not indexOf(name) then return name end
+    end
+    error("every \"" .. COUNT_MACRO .. "\" name (up to 9) is taken: delete one, then Retry", 0)
 end
 
 -- The first action slot holding the test macro.
@@ -1088,7 +1125,7 @@ local function readCountMacro(variant)
         out("macro", ok and (fmt(name) .. ", icon " .. fmt(icon) .. ", body " .. shown) or "THREW")
         try("GetMacroItem", "GetMacroItem", index)
     else
-        out("macro", "MISSING " .. COUNT_MACRO)
+        out("macro", "MISSING " .. (ourName() or COUNT_MACRO))
     end
     local slot = countMacroSlot()
     out("slot", fmt(slot))
@@ -1117,16 +1154,19 @@ end
 -- Creates the test macro (or puts its first body back) and puts it on the cursor.
 local function createCountMacro()
     needOutOfCombat()
-    local index = ownedCountMacro()
+    local guid = me()
+    if not guid then error("no player GUID yet: Retry in a moment", 0) end
+    local index, name = ownedCountMacro(), ourName()
     if index then
         index = EditMacro(index, nil, LAUNCHER_ICON, COUNT_BODIES.teleport) or countMacroIndex()
     else
-        index = CreateMacro(COUNT_MACRO, LAUNCHER_ICON, COUNT_BODIES.teleport, true)
-        if index and index ~= 0 then DB().countMacroMade = true end
+        name = freeName()
+        index = CreateMacro(name, LAUNCHER_ICON, COUNT_BODIES.teleport, true)
+        if index and index ~= 0 then records()[guid] = name end
     end
     if not index or index == 0 then error("no macro made: are the character macro slots full?", 0) end
     PickupMacro(index)
-    return index, GetCursorInfo()
+    return name, index, GetCursorInfo()
 end
 
 -- Rewrites the body (the icon stays), then reads the slot a second later:
@@ -1143,10 +1183,11 @@ end
 
 local function deleteCountMacro()
     needOutOfCombat()
+    local name = ourName()
     local index = ownedCountMacro()
     if index then DeleteMacro(index) end
-    local gone = countMacroIndex() == nil
-    if gone then DB().countMacroMade = nil end
+    local gone = indexOf(name) == nil or not index
+    if gone then forget() end
     return gone
 end
 
@@ -1391,7 +1432,8 @@ do
     end
     Probe:Steps("macrocount", {
         title = "A rune count on the launcher macro (#52)",
-        { text = "Out of combat: press Create. It makes a character macro \"" .. COUNT_MACRO .. "\" (\"#show"
+        { text = "Out of combat: press Create. It makes a character macro \"" .. COUNT_MACRO .. "\" (or the"
+            .. " next free name: one of yours is never touched) (\"#show"
             .. " item:17031\" above \"/pr\", with the launcher's icon) and puts it on your cursor. Drop it on an"
             .. " empty action-bar slot you can see.",
           button = "Create", run = createCountMacro },
@@ -1460,4 +1502,5 @@ boot:SetScript("OnEvent", function(_, event, name)
     say("login " .. db.loginCount .. ": " .. fmt(entry))
 end)
 
-NS._test = { Probe = Probe, missingClicks = missingClicks, runeCounts = runeCounts } -- the test seam, never on _G
+NS._test = { Probe = Probe, missingClicks = missingClicks, runeCounts = runeCounts, -- the test seam, never on _G
+    countMacro = { create = createCountMacro, delete = deleteCountMacro, name = ourName, index = countMacroIndex } }
