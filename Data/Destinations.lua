@@ -40,6 +40,21 @@ Destinations.LIST = {
     { id = "karazhan", kind = "bonus", outer = true, item = ns.Constants.ITEM_ATIESH, portalSpell = 28148, subtitle = "Atiesh only" },
 }
 
+-- Each destination's music (#57): the FileDataIDs of its ZoneMusic set's sound
+-- kit (AreaTable / ZoneMusic -> SoundKitEntry, build 71139), played with
+-- PlayMusic(fileID) on hover, one at random. Karazhan has no raid track on
+-- Forever: Season of Discovery's Karazhan Crypts music (owner's pick).
+Destinations.MUSIC = {
+    stormwind = { 8180874, 8180876, 8180878, 8180880, 8180866, 8180870, 8180872, 8180868 }, -- 13 Zone-Stormwind, kit 2532
+    ironforge = { 8180965, 53194, 8180971 },                  -- 232 Zone-Ironforge, kit 7319
+    darnassus = { 8180752, 8180754, 8180756 },                -- 76 Zone-Darnassus, kit 3920
+    orgrimmar = { 8181037, 8181033 },                         -- 14 Zone-Orgrimmar, kit 2901
+    undercity = { 8181003, 8181005, 8181007 },                -- 182 Zone-Undercity, kit 5074
+    thunder_bluff = { 8180997, 8180999, 8181001 },            -- 226 Zone-Thunderbluff, kit 7077
+    dalaran = { 8285938, 8285940, 8285942, 8285944 },         -- 3171 1.60 Dungeon - Dalaran City, kit 291656
+    karazhan = { 6653571, 6653573, 6653575 },                 -- 3098 Karazhan Crypts - General - Walk, kit 280528
+}
+
 -- Pick the spell to use from a candidate list.
 local function resolveCandidates(candidates)
     if not candidates then

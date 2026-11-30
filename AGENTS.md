@@ -89,7 +89,12 @@ the dev probe (`Tools/PortalRouletteProbe`, `/fp pr`) before code relies on it.
   - **Reagent strip** under the disc: Rune of Teleportation and Rune of Portals counts (reagent bag
     included) and the click hint. It hides its counts when the legacy reagent-free talent applies
     (states: required / free / unknown; unknown keeps the counts).
-  - **Header pill:** title, gear (options), close.
+  - **Header pill:** title, then the music note, gear (options), close.
+  - **City music** (#57, `Core/Music.lua`, on by default as `cityMusic`): hovering a destination's
+    bead plays one of its ZoneMusic files at random (`Destinations.MUSIC`, FileDataIDs from the 71139
+    tables); leaving the bead, closing the wheel or combat hands the zone's music back. Gnomesweeper's
+    recipe: `PlayMusic(fileID)`, `StopMusic()` only for music we started, replayed on zone events.
+    The note by the gear mutes it (greyed under a red slash), as does the options page.
 - Cinematic camera (default ON since schema 5) through LibShowcase-1.0: the character faces the
   camera and the game UI is hidden, all restored on exit, combat, logout and after a crash.
 - Floating launcher (hides once its `/pr` macro is on a bar, or with the `showLauncher` option),

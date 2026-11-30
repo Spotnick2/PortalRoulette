@@ -171,6 +171,10 @@ local function onOptionChanged(key)
         ns.LauncherButton:RefreshVisibility()
     elseif key == "showMinimapButton" then
         ns.Minimap:RefreshVisibility()
+    elseif key == "cityMusic" then
+        -- City music (#57): muting stops it now; the header's note follows.
+        if ns.db.cityMusic == false then ns.Music:Stop() end
+        if R.header then ns.Panels.UpdateMusicButton(R.header.music) end
     end
     -- Both entry points off: say where the wheel still opens from.
     if (key == "showLauncher" or key == "showMinimapButton")

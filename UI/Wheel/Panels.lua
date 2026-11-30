@@ -43,10 +43,76 @@ local function roundButton(parent, size, icon, onClick, tooltip)
     return b
 end
 
+-- The city music button (#57): the gold note (its own colour, dimmed and lit
+-- like the gear's icon), greyed under a red slash while muted (as
+-- Gnomesweeper's). The state is ns.db.cityMusic.
+local MUSIC_ON = { 0.85, 0.88, 0.95, 0.9 }
+local MUSIC_ON_HOVER = { 1, 1, 1, 1 }
+local MUSIC_OFF = { 0.75, 0.75, 0.75, 0.85 }
+local MUSIC_SLASH = { 0.91, 0.25, 0.22, 1 }
+
+local function musicTooltip(b)
+    GameTooltip:SetOwner(b, "ANCHOR_BOTTOM")
+    if ns.Music:Enabled() then
+        GameTooltip:SetText("City music: on", 1, 1, 1)
+        GameTooltip:AddLine("Hover a city to hear its music. Click to mute it.", 0.8, 0.85, 0.95, true)
+    else
+        GameTooltip:SetText("City music: muted", 1, 1, 1)
+        GameTooltip:AddLine("Click to hear each city's music when you hover it.", 0.8, 0.85, 0.95, true)
+    end
+    GameTooltip:AddLine("The game's Music setting and volume apply.", 0.6, 0.65, 0.75, true)
+    GameTooltip:Show()
+end
+
+function Panels.UpdateMusicButton(b)
+    if not b then return end
+    local on = ns.Music:Enabled()
+    local c = on and (b.hovered and MUSIC_ON_HOVER or MUSIC_ON) or MUSIC_OFF
+    b.icon:SetDesaturated(not on)
+    b.icon:SetVertexColor(c[1], c[2], c[3], c[4])
+    b.slash:SetShown(not on)
+end
+
+local function musicButton(root)
+    local b = CreateFrame("Button", nil, root)
+    b:SetSize(30, 30)
+    b.glass = Skin:Disc(b, "disc_small")
+    local tex = b:CreateTexture(nil, "ARTWORK")
+    tex:SetPoint("TOPLEFT", 6, -6)
+    tex:SetPoint("BOTTOMRIGHT", -6, 6)
+    tex:SetTexture(ns.Media.MUSIC_NOTE)
+    b.icon = tex
+    local slash = b:CreateTexture(nil, "OVERLAY")
+    slash:SetPoint("TOPLEFT", 5, -5)
+    slash:SetPoint("BOTTOMRIGHT", -5, 5)
+    slash:SetTexture(ns.Media.MUTE_SLASH)
+    slash:SetVertexColor(MUSIC_SLASH[1], MUSIC_SLASH[2], MUSIC_SLASH[3], MUSIC_SLASH[4])
+    b.slash = slash
+    b:SetScript("OnClick", function(self)
+        ns.Music:SetEnabled(not ns.Music:Enabled())
+        Panels.UpdateMusicButton(self)
+        if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
+        if self.hovered then musicTooltip(self) end
+    end)
+    b:SetScript("OnEnter", function(self)
+        self.hovered = true
+        Panels.UpdateMusicButton(self)
+        musicTooltip(self)
+    end)
+    b:SetScript("OnLeave", function(self)
+        self.hovered = false
+        Panels.UpdateMusicButton(self)
+        GameTooltip:Hide()
+    end)
+    Panels.UpdateMusicButton(b)
+    return b
+end
+
 function Panels.CreateHeader(root)
     local header = CreateFrame("Frame", nil, root)
     header:SetSize(280, Layout.HEADER_H)
-    header:SetPoint("TOP", root, "TOP", -24, -4)
+    -- Left of center by half the buttons on its right (music, gear, close).
+    header:SetPoint("TOP", root, "TOP", -43, -4)
     header.glass = Skin:Pill(header)
     local g = header.glass
     -- Retain liquid glass, with a much clearer reading surface and thin lip.
@@ -95,7 +161,9 @@ function Panels.CreateHeader(root)
     header.gear = roundButton(root, 30, "Interface\\Buttons\\UI-OptionsButton", function()
         if ns.Roulette then ns.Roulette:OpenOptions() end
     end, "Options")
-    header.gear:SetPoint("LEFT", header, "RIGHT", 10, 0)
+    header.music = musicButton(root)
+    header.music:SetPoint("LEFT", header, "RIGHT", 10, 0)
+    header.gear:SetPoint("LEFT", header.music, "RIGHT", 8, 0)
     header.close = roundButton(root, 30, "Interface\\Buttons\\UI-StopButton", function()
         if ns.Roulette then ns.Roulette:Close() end
     end, "Close")

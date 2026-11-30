@@ -1,0 +1,7 @@
+Generated with built-in image_gen, 2026-11-30.
+
+Use case: UI glyph. Generate ONE square World of Warcraft UI glyph for a 30-pixel round frosted-glass header button that toggles city music on hover. The glyph must remain clear at 20 to 24 pixels and feel like a sibling to the built-in golden yellow gear (Interface\Buttons\UI-OptionsButton) and golden yellow close X (Interface\Buttons\UI-StopButton).
+
+Show a single bold, upright pair of beamed eighth notes: two solid oval noteheads, two vertical stems, and one broad connecting beam at the top. Center the entire silhouette and make it about 70 percent of the square. Use warm golden yellow with a subtle lighter highlight and a thin darker gold edge. Match the visual weight of the gear and X with flat, clean, broad shapes and minimal detail.
+
+Fill the opaque square, including the corners and the gap between the stems, with perfectly flat pure black (#000000). Keep the edge crisp. Black will be keyed to transparency, so use pure black exclusively for the background and keep every part of the glyph gold. No glow, drop shadow, frame, circle, badge, text, watermark, multiple panels, or other objects.

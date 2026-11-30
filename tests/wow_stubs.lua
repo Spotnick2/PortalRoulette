@@ -384,6 +384,18 @@ function IsShiftKeyDown() return false end
 WoW.sounds = {}
 function PlaySoundFile(path) WoW.sounds[#WoW.sounds + 1] = path return true end
 function PlaySound(kit) WoW.sounds[#WoW.sounds + 1] = kit return true end
+-- Music (both in the 71139 dump): what PlayMusic was given, in order, and
+-- what plays now (nil once StopMusic hands the zone's music back).
+WoW.music, WoW.musicNow, WoW.musicStops = {}, nil, 0
+function PlayMusic(file)
+    WoW.music[#WoW.music + 1] = file
+    WoW.musicNow = file
+    return true
+end
+function StopMusic()
+    WoW.musicNow = nil
+    WoW.musicStops = WoW.musicStops + 1
+end
 -- The kits the "game" sound theme plays (FrameXML's SOUNDKIT,
 -- Blizzard_SharedXML/Mainline/SoundKitConstants.lua, wow-ui-source 70959).
 SOUNDKIT = { IG_SPELLBOOK_OPEN = 829, IG_SPELLBOOK_CLOSE = 830, IG_MAINMENU_OPTION = 852,
