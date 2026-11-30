@@ -215,3 +215,15 @@ release to 0.6 s after, so quick clicks on neighbouring buttons share them:
 checks PASS (CVar to 0, combat tests, CVar back to 1). The seven casting cases gave 2 edges and 1
 cast each (the ActionButtonUseKeyDown = 0 row); the `type2` button's left-click, the toy and
 `item1="16"` gave 0 casts.
+
+## City music (#57; build 71139, 2026-11-30)
+
+The addon itself on the owner's Horde mage, with `/pr debug trace on`, no probe:
+- **`PlayMusic(fileID)` plays each city's intro theme** (`Destinations.MUSIC`, from AreaTable /
+  WMOAreaTable IntroSound → ZoneIntroMusicTable → SoundKitEntry). The owner heard every one play,
+  and the zone's music came back when the pointer left the bead.
+- **With the game's music off** (`Sound_EnableMusic` 0) and `cityMusicAlways` on,
+  `PlaySoundFile(fileID, "SFX")` returned `willPlay true` for Orgrimmar 8181039, Thunder Bluff
+  8180995, Undercity 8181009 and Karazhan 6653571 (the first Karazhan Crypts file). The owner heard
+  them, and `StopSound(handle, 600)` faded each one out on leave.
+- No Lua error (Bugsy).
