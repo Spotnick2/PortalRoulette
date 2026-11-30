@@ -171,6 +171,20 @@ ns.db.cityMusicAlways = false
 R:Close()
 WoW.advance(1)
 
+-- The options page: both toggles, with labels that fit the left column
+-- (it is about 300 px: the right one starts at 330; the owner saw the first
+-- wording run into it).
+PortalRouletteOptions:Show()
+local labels = {}
+for _, f in ipairs(WoW.frames) do
+    if f._type == "CheckButton" and f.label then labels[f.label:GetText()] = f.label end
+end
+for _, text in ipairs({ "City music on hover", "Even with the game's music off" }) do
+    check(labels[text], "the options page has \"" .. text .. "\"")
+    check(labels[text] and labels[text]:GetStringWidth() + 28 <= 300, "\"" .. text .. "\" fits its column")
+end
+PortalRouletteOptions:Hide()
+
 -- Nothing of it reaches chat.
 local chat = { unpack(WoW.chat) } -- a snapshot: a failed check prints to chat
 for _, line in ipairs(chat) do
