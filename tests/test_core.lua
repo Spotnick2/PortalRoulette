@@ -65,6 +65,21 @@ for _, r in ipairs(ns.Destinations:Resolve(true)) do byId[r.id] = r end
 check(byId.orgrimmar and not byId.stormwind, "Horde: the Horde capitals")
 check(not byId.dalaran, "Horde: no Dalaran, even in preview")
 check(byId.karazhan, "Horde: Karazhan stays")
+-- A wheel first built on a Horde character never places the Dalaran slot,
+-- and opening and closing still animate every slot (Bugsy, 2026-11-30:
+-- Roulette.lua:358, 'disappear' a nil value).
+local R = ns.Roulette
+check(pcall(R.Open, R), "Horde: the first opening doesn't error")
+check(R.open, "Horde: the wheel opens")
+check(not R.bonusSlots.dalaran.placed, "Horde: the Dalaran slot is never placed")
+for _, node in ipairs(R.slots) do
+    check(node.appear and node.disappear, "every slot has its animations")
+end
+check(pcall(R.Close, R), "Horde: closing doesn't error")
+WoW.advance(1)
+check(pcall(R.Open, R), "Horde: reopening doesn't error")
+R:Close()
+WoW.advance(1)
 db.debugFaction = "auto"
 
 -- Karazhan states.

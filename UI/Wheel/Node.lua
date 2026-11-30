@@ -120,22 +120,23 @@ function Node.Create(root, index, size)
         if ns.Roulette then ns.Roulette:OnNodeClick(node, mouseButton) end
     end)
 
+    -- Made here, not in Place: the wheel's open and close play them on every
+    -- slot, a slot the layout never places included (Horde's Dalaran slot).
+    node.appear = Anim.Appear(visual, 0.3, 0.4, 0.12 + (index - 1) * 0.07)
+    node.disappear = Anim.Disappear(visual, 0.15, 0.8)
+    plateAnchor(node.plate, visual)
+
     return node
 end
 
 -- Secure buttons anchor to the (stationary) root, never to an animated frame.
--- Moving one is out of combat only; placing again (the layout follows the
--- faction) reuses the animations made the first time.
+-- Moving one is out of combat only; the layout places a slot again when the
+-- faction changes.
 function Node.Place(node, root, clock, radius)
     node.clock, node.radius = clock, radius
     local x, y = Layout.ClockOffset(clock, radius)
     node.button:ClearAllPoints()
     node.button:SetPoint("CENTER", root, "CENTER", x, y + Layout.DISC_Y)
-    plateAnchor(node.plate, node.visual)
-    if not node.appear then
-        node.appear = Anim.Appear(node.visual, 0.3, 0.4, 0.12 + (node.index - 1) * 0.07)
-        node.disappear = Anim.Disappear(node.visual, 0.15, 0.8)
-    end
 end
 
 function Node.SetHover(node, on)
