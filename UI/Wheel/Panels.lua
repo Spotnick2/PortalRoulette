@@ -235,18 +235,52 @@ end
 
 ------------------------------------------------------------
 -- Confirm pill: the grouped-teleport question, on our own glass (never a
--- Blizzard StaticPopup, which addon code would taint). Its body is near
--- opaque: it is read over the world and the disc.
+-- Blizzard StaticPopup, which addon code would taint). It sits over the
+-- hearth orb, the beads and their labels, so it reads as a dialog: a dark,
+-- near-opaque card over a scrim that dims the disc while it asks.
 --
 -- Yes casts the teleport: it is a secure button on the stationary root
 -- (pill.yes), laid over the Yes look, with the spell written by the wheel's
 -- secure sync. Its look lives on the pill, on the stage, so it fades with
--- the rest of the wheel. No is a plain button.
+-- the rest of the wheel. No is a plain button. The card only fades in,
+-- never scales: the Yes look must stay over the stationary secure Yes.
 ------------------------------------------------------------
 
-local CONFIRM_W, CONFIRM_H = 300, 64
-local CHOICE_W, CHOICE_H, CHOICE_X, CHOICE_BOTTOM = 80, 22, 46, 8
-local CONFIRM_BODY_ALPHA = 0.9
+local CONFIRM_W, CONFIRM_H = 340, 92
+local CHOICE_W, CHOICE_H, CHOICE_X, CHOICE_BOTTOM = 100, 26, 58, 12
+-- The card's body: LibGlass's readable-panel recipe (GLASS-MATERIAL.md),
+-- a little more opaque since it sits on the busiest part of the wheel.
+local CONFIRM_BODY = { 0.085, 0.095, 0.115, 0.9 }
+local CONFIRM_BACKING = { 0.02, 0.02, 0.03, 0.6 }
+local SCRIM_ALPHA = 0.6
+
+local function fadeIn(region, duration)
+    local group = region:CreateAnimationGroup()
+    local fade = group:CreateAnimation("Alpha")
+    fade:SetFromAlpha(0)
+    fade:SetToAlpha(1)
+    fade:SetDuration(duration)
+    fade:SetSmoothing("OUT")
+    group:SetToFinalAlpha(true)
+    return group
+end
+
+-- A dark disc over the wheel, under the card: the question is the only
+-- bright thing left. It takes no mouse.
+local function createScrim(stage, level)
+    local scrim = CreateFrame("Frame", nil, stage)
+    scrim:SetSize(Layout.DISC, Layout.DISC)
+    scrim:SetPoint("CENTER", stage, "CENTER", 0, Layout.DISC_Y)
+    scrim:SetFrameLevel(level)
+    scrim:EnableMouse(false)
+    local shade = Skin:RoundTexture(scrim, "BACKGROUND")
+    shade:SetTexture(ns.Media.WHITE)
+    shade:SetVertexColor(0, 0, 0, SCRIM_ALPHA)
+    scrim.shade = shade
+    scrim.fade = fadeIn(scrim, 0.15)
+    scrim:Hide()
+    return scrim
+end
 
 local function choiceLook(parent, pill, label, x)
     local look = CreateFrame("Frame", nil, parent)
@@ -254,7 +288,7 @@ local function choiceLook(parent, pill, label, x)
     look:SetPoint("BOTTOM", pill, "BOTTOM", x, CHOICE_BOTTOM)
     look:EnableMouse(false)
     look.glass = Skin:Pill(look)
-    local fs = Skin:Font(look.glass.top or look, 12, "CENTER")
+    local fs = Skin:Font(look.glass.top or look, 13, "CENTER")
     fs:SetPoint("CENTER")
     fs:SetText(label)
     look.label = fs
@@ -277,14 +311,47 @@ function Panels.CreateConfirm(stage, root, onCast, onNo)
     pill:SetPoint("CENTER", stage, "CENTER", 0, Layout.DISC_Y)
     pill:SetFrameLevel(stage:GetFrameLevel() + 60)
     pill:EnableMouse(true) -- a click on the text never reaches the hearth orb below
+    pill.scrim = createScrim(stage, stage:GetFrameLevel() + 55)
     pill.glass = Skin:Pill(pill)
-    Skin:SetBodyAlpha(pill.glass, CONFIRM_BODY_ALPHA)
+    local body = CONFIRM_BODY
+    Skin:SetBodyTint(pill.glass, body[1], body[2], body[3], body[4])
+    Skin:SetWash(pill.glass, 0)
+    if pill.glass.mask then
+        -- Under the tint (BACKGROUND -6): the recipe's extra backing.
+        local backing = pill:CreateTexture(nil, "BACKGROUND", nil, -7)
+        backing:SetAllPoints(pill)
+        backing:SetTexture(ns.Media.WHITE)
+        local c = CONFIRM_BACKING
+        backing:SetVertexColor(c[1], c[2], c[3], c[4])
+        backing:AddMaskTexture(pill.glass.mask)
+        pill.backing = backing
+    end
     local top = pill.glass.top or pill
-    pill.text = Skin:Font(top, 13, "CENTER")
-    pill.text:SetPoint("TOP", 0, -10)
-    pill.text:SetWidth(CONFIRM_W - 20)
+    pill.subtitle = Skin:Font(top, 12, "CENTER")
+    pill.subtitle:SetPoint("TOP", 0, -10)
+    pill.subtitle:SetWidth(CONFIRM_W - 24)
+    pill.subtitle:SetTextColor(1, 1, 1, 0.65)
+    pill.text = Skin:Font(top, 15, "CENTER")
+    pill.text:SetPoint("TOP", pill.subtitle, "BOTTOM", 0, -4)
+    pill.text:SetWidth(CONFIRM_W - 24)
+    pill.fade = fadeIn(pill, 0.15)
+    pill:SetScript("OnShow", function(self)
+        self.scrim:Show()
+        if ns.Anim.Enabled() then
+            self.fade:Play()
+            self.scrim.fade:Play()
+        end
+    end)
+    pill:SetScript("OnHide", function(self)
+        self.fade:Stop()
+        self.scrim.fade:Stop()
+        self.scrim:Hide()
+    end)
 
     local yesLook = choiceLook(top, pill, YES or "Yes", -CHOICE_X)
+    -- Yes is the teleport: the teleport's colour, faintly.
+    local tc = ns.Colors.TELEPORT
+    Skin:SetBodyTint(yesLook.glass, tc[1], tc[2], tc[3], 0.35)
     local yes = ns.SecureAction.Create(root)
     yes:SetSize(CHOICE_W, CHOICE_H)
     -- Same spot as yesLook, but anchored to the root: secure buttons never
@@ -322,6 +389,7 @@ function Panels.CreateInfoPill(root)
     local pill = CreateFrame("Frame", nil, root)
     pill:SetSize(250, 52)
     pill:SetFrameLevel(root:GetFrameLevel() + 40)
+    pill:SetClampedToScreen(true)
     pill.glass = Skin:Pill(pill)
     local top = pill.glass.top or pill
     pill.line1 = Skin:Font(top, 13, "LEFT")
@@ -339,20 +407,70 @@ local function hex(color)
 end
 
 -- Show the pill for `node` (side-aware) with its two action lines.
-function Panels.ShowInfo(pill, node, discCenter, lines)
+-- The pill's width: its longer line's own width (the reagent count on the
+-- portal line made it overflow 250 px), between INFO_MIN_W and INFO_MAX_W.
+local INFO_MIN_W, INFO_MAX_W, INFO_PAD = 250, 440, 24
+-- The larger of the unbounded width (not clipped by the anchors) and the
+-- rendered one.
+local function textWidth(fs)
+    local widest = 0
+    for _, method in ipairs({ "GetUnboundedStringWidth", "GetStringWidth" }) do
+        local fn = fs[method]
+        local ok, w = false, nil
+        if type(fn) == "function" then ok, w = pcall(fn, fs) end
+        if ok and type(w) == "number" and w > widest then widest = w end
+    end
+    return widest
+end
+
+-- Would the pill, put on `side` of the node `gap` px away, stay on screen?
+-- Measured from the node's stationary button, in the pill's own scale (the
+-- pill and the buttons share the root). True when anything is unknown.
+local function fitsOnScreen(pill, node, side, gap)
+    local s, us = pill:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    local left, right = node.button:GetLeft(), node.button:GetRight()
+    local screenL, screenR = UIParent:GetLeft(), UIParent:GetRight()
+    if not (left and right and screenL and screenR and s and us and s > 0) then
+        return true
+    end
+    screenL, screenR = screenL * us / s, screenR * us / s
+    local w = pill:GetWidth()
+    if side == "RIGHT" then
+        return right + gap + w <= screenR
+    end
+    return left - gap - w >= screenL
+end
+
+-- The pill's text and its size for that text. Every hover sets both: the
+-- pill is shared, so a size left from another node's text never carries
+-- over (the hearth orb's after a long portal line, Codex, #55).
+function Panels.SetInfoText(pill, lines)
     pill.line1:SetText(lines[1] or "")
     pill.line2:SetText(lines[2] or "")
     local h = (lines[2] and lines[2] ~= "") and 52 or 32
-    pill:SetHeight(h)
+    local w = math.max(textWidth(pill.line1), textWidth(pill.line2)) + INFO_PAD + 2
+    pill:SetSize(math.max(INFO_MIN_W, math.min(INFO_MAX_W, math.ceil(w))), h)
+end
+
+function Panels.ShowInfo(pill, node, discCenter, lines)
+    Panels.SetInfoText(pill, lines)
     pill:ClearAllPoints()
-    local side = Layout.Side(node.clock or 0)
-    if side == "LEFT" then
-        pill:SetPoint("RIGHT", node.button, "LEFT", -30, 0)
-    elseif side == "RIGHT" then
-        pill:SetPoint("LEFT", node.button, "RIGHT", 30, 0)
-    else
-        pill:SetPoint("LEFT", node.button, "RIGHT", 24, 0)
+    -- Its side of the disc, unless it would leave the screen there and fits
+    -- on the other: a large wheel scale put Karazhan's pill past the right
+    -- edge (owner, UI scale 1.25). Clamped to the screen as a backstop.
+    local clockSide = Layout.Side(node.clock or 0)
+    local side = clockSide == "LEFT" and "LEFT" or "RIGHT"
+    local gap = (clockSide == "LEFT" or clockSide == "RIGHT") and 30 or 24
+    local other = side == "LEFT" and "RIGHT" or "LEFT"
+    if not fitsOnScreen(pill, node, side, gap) and fitsOnScreen(pill, node, other, gap) then
+        side = other
     end
+    if side == "LEFT" then
+        pill:SetPoint("RIGHT", node.button, "LEFT", -gap, 0)
+    else
+        pill:SetPoint("LEFT", node.button, "RIGHT", gap, 0)
+    end
+    pill.side = side
     pill:Show()
 end
 

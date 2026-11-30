@@ -163,7 +163,37 @@ eq(R.strip.hint:GetText(), "Left-click: Portal  ·  Right-click: Teleport", "swa
 R:OnNodeEnter(sw)
 check(R.info.line1:GetText():find("Right%-click"), "swapped: the teleport line says right-click")
 check(R.info.line2:GetText():find("Left%-click"), "swapped: the portal line says left-click")
+-- The pill fits its longer line (the rune count once overflowed 250 px).
+local longest = math.max(R.info.line1:GetStringWidth(), R.info.line2:GetStringWidth())
+check(R.info:GetWidth() >= math.min(440, longest + 24), "the info pill is as wide as its longer line")
+check(R.info:GetWidth() >= 250 and R.info:GetWidth() <= 440, "within 250 and 440 px")
 R:OnNodeLeave(sw)
+-- The pill is shared: the hearth orb's hover sizes it for its own text, not
+-- the width a long portal line left (Codex, #55).
+R:OnOrbEnter(R.orb)
+local orbWidth = R.info:GetWidth()
+R:OnOrbLeave()
+R.info.line2:SetText(string.rep("W", 60)) -- a wide pill left from another hover
+R.info:SetWidth(440)
+R:OnOrbEnter(R.orb)
+eq(R.info:GetWidth(), orbWidth, "the orb's pill is as wide as its own text, whatever came before")
+R:OnOrbLeave()
+-- On screen: an outer node near the right edge (a large wheel scale) gets
+-- its pill on the left instead; with room, it stays on its side.
+check(R.info:IsClampedToScreen(), "the info pill is clamped to the screen")
+local kz = nodeFor("karazhan")
+UIParent._left, UIParent._right = 0, 1600
+kz.button._left, kz.button._right = 1300, 1364
+R:OnNodeEnter(kz)
+eq(R.info.side, "LEFT", "no room on the right: the pill goes to the left")
+local point, rel, relPoint = R.info:GetPoint(1)
+check(point == "RIGHT" and rel == kz.button and relPoint == "LEFT", "anchored to the node's left")
+R:OnNodeLeave(kz)
+kz.button._left, kz.button._right = 900, 964
+R:OnNodeEnter(kz)
+eq(R.info.side, "RIGHT", "room on the right: its own side")
+R:OnNodeLeave(kz)
+UIParent._left, UIParent._right, kz.button._left, kz.button._right = nil, nil, nil, nil
 eq(ns.Node.ModeOf("LeftButton"), ns.Mode.PORTAL, "swapped: the left button is the portal")
 eq(ns.Node.ModeOf("RightButton"), ns.Mode.TELEPORT, "swapped: the right button is the teleport")
 eq(ns.Node.ModeOf("MiddleButton"), nil, "another button casts nothing")
