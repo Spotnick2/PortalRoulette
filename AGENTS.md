@@ -53,7 +53,8 @@ the dev probe (`Tools/PortalRouletteProbe`, `/fp pr`) before code relies on it.
   - It deploys to `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns`.
   - It copies git-tracked files only, never untracked scratch folders.
   - It deploys embedded libraries from sibling checkouts (`..\LibGlass`, `..\LibShowcase`).
-  - `-Probe` and `-ProbeOnly` deploy ForeverProbe first (`$env:FOREVERPROBE`, else `..\ForeverProbe`).
+  - `-Probe` and `-ProbeOnly` deploy ForeverProbe, then the probe, through ForeverProbe's
+    `Tools\deploy.ps1 -Module` (`$env:FOREVERPROBE`, else `..\ForeverProbe`), which checks and stamps it.
 - In game, `/reload` loads everything a deploy brings, a new addon folder, textures and TOC changes
   included (porting guide §5). A full client exit is only for a persistence test (ForeverProbe
   guide, section 7). Enable `/console scriptErrors 1`.

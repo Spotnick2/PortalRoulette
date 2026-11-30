@@ -15,8 +15,9 @@
       - LibShowcase-1.0  ($env:LIBSHOWCASE or -LibShowcase, else ..\LibShowcase)
 
     PortalRouletteProbe is a ForeverProbe module, so -Probe and -ProbeOnly
-    deploy the ForeverProbe checkout first ($env:FOREVERPROBE, else
-    ..\ForeverProbe) through its own Tools\deploy.ps1, and stop if it refuses.
+    deploy it through the ForeverProbe checkout's Tools\deploy.ps1 -Module
+    ($env:FOREVERPROBE, else ..\ForeverProbe): the host first, then the probe,
+    checked and stamped with the commit. It stops if that refuses.
 
     Usage:
         pwsh Tools/deploy.ps1                 # addon only
@@ -123,17 +124,11 @@ function Deploy-Probe {
         Write-Error "ForeverProbe checkout not found at $ForeverProbe (clone github.com/Spotnick2/ForeverProbe there, or set `$env:FOREVERPROBE)"
         exit 1
     }
-    & pwsh -NoProfile -File (Join-Path $ForeverProbe "Tools\deploy.ps1") -AddOnsPath $AddOnsPath
-    if ($LASTEXITCODE -ne 0) { Write-Error "ForeverProbe deploy refused; PortalRouletteProbe was not touched"; exit 1 }
-    $src = Join-Path $RepoRoot "Tools\PortalRouletteProbe"
-    $dest = Join-Path $AddOnsPath "PortalRouletteProbe"
-    Write-Host "Deploying PortalRouletteProbe -> $dest" -ForegroundColor Cyan
-    New-Item -ItemType Directory -Force $dest | Out-Null
-    # The TOC and Lua only.
-    Get-ChildItem -LiteralPath $src -File | Where-Object { $_.Extension -in ".toc", ".lua" } | ForEach-Object {
-        Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $dest $_.Name) -Force
-        Write-Host "  $($_.Name)"
-    }
+    # ForeverProbe's deploy.ps1 -Module deploys the host, then checks the module
+    # (its TOC, listed files, luac -p), copies it, stamps its TOC, lints its
+    # globals and removes files it no longer lists. A refusal copies nothing.
+    & pwsh -NoProfile -File (Join-Path $ForeverProbe "Tools\deploy.ps1") -AddOnsPath $AddOnsPath -Module (Join-Path $RepoRoot "Tools\PortalRouletteProbe")
+    if ($LASTEXITCODE -ne 0) { Write-Error "probe deploy refused; nothing was copied"; exit 1 }
 }
 
 if (-not $ProbeOnly) { Deploy-Addon }
