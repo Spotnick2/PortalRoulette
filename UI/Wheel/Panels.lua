@@ -703,8 +703,9 @@ function Panels.CreateScrollPicker(root, onPick, onClose)
 end
 
 -- Fill the picker from the scroll's state (Scroll:Resolve) and the selected
--- member's GUID; returns whether Travel is live.
-function Panels.UpdateScrollPicker(p, r, selected)
+-- member's GUID; returns whether Travel is live. `refusal` is the game's own
+-- answer to the last Travel, shown in place of the hint until the next one.
+function Panels.UpdateScrollPicker(p, r, selected, refusal)
     p.selected = selected
     local members = r.members or {}
     local hint
@@ -713,8 +714,14 @@ function Panels.UpdateScrollPicker(p, r, selected)
     elseif r.state == "notresting" then hint = "Requires an inn or city"
     elseif r.state == "cooldown" then hint = r.reason
     else hint = "Choose a party member" end
-    p.hint:SetText(hint)
-    p.hint:SetTextColor(1, 1, 1, r.state == "ready" and 0.6 or 0.8)
+    if refusal then
+        local w = ns.Colors.WARN
+        p.hint:SetText(refusal)
+        p.hint:SetTextColor(w[1], w[2], w[3], 1)
+    else
+        p.hint:SetText(hint)
+        p.hint:SetTextColor(1, 1, 1, r.state == "ready" and 0.6 or 0.8)
+    end
 
     local shown = math.min(#members, PICK_ROWS)
     local chosen

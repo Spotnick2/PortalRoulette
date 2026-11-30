@@ -370,7 +370,7 @@ function Roulette:Paint()
     Panels.UpdateReagentStrip(self.strip, self.reagentState)
     if self.scrollPicker:IsShown() then
         if self.scroll and self.bonusSlots.scroll.placed then
-            Panels.UpdateScrollPicker(self.scrollPicker, self.scroll, self.scrollSelected)
+            Panels.UpdateScrollPicker(self.scrollPicker, self.scroll, self.scrollSelected, self.scrollError)
         else
             self:HideScrollPicker()
         end
@@ -783,6 +783,7 @@ function Roulette:ShowScrollPicker()
         return
     end
     local picker = self.scrollPicker
+    self.scrollError, self.travelPendingUntil = nil, nil -- a fresh opening
     Panels.UpdateScrollPicker(picker, self.scroll, self.scrollSelected)
     Panels.PlaceScrollPicker(picker, node)
     picker:Show()
@@ -812,6 +813,7 @@ end
 function Roulette:PickMember(guid)
     if InCombatLockdown() then return end
     self.scrollSelected = guid
+    self.scrollError = nil -- a new choice: the last refusal no longer applies
     if self.scroll then
         Panels.UpdateScrollPicker(self.scrollPicker, self.scroll, guid)
     end
@@ -832,7 +834,36 @@ function Roulette:OnTravelClick()
     end
     self:Trace("scroll travel to " .. tostring(m.name) .. " (" .. tostring(m.unit) .. ")")
     if ns.Sound then ns.Sound:Play("NodeClick") end
-    self:HideScrollPicker()
+    -- The picker waits a moment for the game's answer: a refusal ("You can't
+    -- use that here": the scroll wants an inn or city, which a sleeping bag's
+    -- rest is not) is shown in it; the scroll's cast starting closes it; so
+    -- does silence (a dialog of the game's own, say).
+    self.scrollError = nil
+    self.travelPending = (self.travelPending or 0) + 1
+    local token = self.travelPending
+    self.travelPendingUntil = GetTime() + self.TRAVEL_WAIT
+    C_Timer.After(self.TRAVEL_WAIT, function()
+        if Roulette.travelPending == token and Roulette.travelPendingUntil then
+            Roulette.travelPendingUntil = nil
+            if not Roulette.scrollError then Roulette:HideScrollPicker() end
+        end
+    end)
+end
+
+Roulette.TRAVEL_WAIT = 3 -- seconds the picker waits for the game's answer to Travel
+
+-- The game refused something (UI_ERROR_MESSAGE) while Travel waits: that is
+-- its answer to the scroll. Shown in the picker, as the game words it.
+function Roulette:OnUIError(message)
+    if not (self.travelPendingUntil and GetTime() <= self.travelPendingUntil) then return end
+    if not (self.scrollPicker and self.scrollPicker:IsShown()) then return end
+    if not API.Readable(message) or type(message) ~= "string" or message == "" then return end
+    self.travelPendingUntil = nil
+    self.scrollError = message
+    self:Trace("scroll refused: " .. message)
+    if self.scroll then
+        Panels.UpdateScrollPicker(self.scrollPicker, self.scroll, self.scrollSelected, message)
+    end
 end
 
 function Roulette:OnNodeClick(node, mouseButton)
@@ -906,6 +937,15 @@ end
 ------------------------------------------------------------
 
 -- The request (UNIT_SPELLCAST_SENT, or START when it comes first).
+-- The scroll's cast went through (its cast bar started, or an instant one
+-- succeeded): Travel's answer is in, the picker goes. Not on the request
+-- (UNIT_SPELLCAST_SENT): the server may still refuse it, and the picker
+-- then shows why.
+function Roulette:OnScrollCastAccepted()
+    self.travelPendingUntil, self.scrollError = nil, nil
+    self:HideScrollPicker()
+end
+
 function Roulette:OnCastStart(info)
     if not self.open then
         return
@@ -919,12 +959,14 @@ end
 -- ends. The hearth never closes it. These casts never start in combat, and
 -- Close() does nothing under lockdown anyway.
 function Roulette:OnCastConfirmed(info)
+    if info.id == "scroll" then self:OnScrollCastAccepted() end
     if self.open and ns.db and ns.db.closeOnCastStart and info.mode ~= "utility" then
         self:Close()
     end
 end
 
 function Roulette:OnCastEnd(info, succeeded)
+    if succeeded and info.id == "scroll" then self:OnScrollCastAccepted() end
     if succeeded and self.open and info.mode ~= "utility" then
         self:Close()
     end
@@ -990,6 +1032,8 @@ function Roulette:Initialize()
         "PLAYER_UPDATE_RESTING", "UNIT_CONNECTION" }) do
         Events:Register(event, refresh)
     end
+    -- The game's answer to the scroll's Travel, when it refuses (#59).
+    Events:Register("UI_ERROR_MESSAGE", function(_, _, message) Roulette:OnUIError(message) end)
     for _, event in ipairs({ "SPELL_UPDATE_COOLDOWN", "BAG_UPDATE_COOLDOWN" }) do
         Events:Register(event, paint)
     end

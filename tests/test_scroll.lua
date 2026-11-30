@@ -31,6 +31,10 @@ eq(node.clock, 8, "the scroll's node sits at 8 o'clock")
 eq(node.radius, ns.Layout.OUTER_RADIUS, "outside the rim, as Karazhan")
 eq(node.size, R.bonusSlots.karazhan.size, "the same bead size as Karazhan")
 eq(node.label:GetText(), "Join party member", "its label")
+-- The plate fits the label (it ran past the bead's 88 px at 1.25, owner).
+check(node.plate:GetWidth() >= node.label:GetStringWidth() + 20, "the plate is as wide as its label")
+local kz = R.bonusSlots.karazhan
+eq(kz.plate:GetWidth(), math.max(kz.size + 24, kz.label:GetStringWidth() + 20), "a short label keeps the bead's width")
 check(node.button:IsShown(), "shown")
 
 -- No scrolls: dimmed, and says so.
@@ -166,12 +170,40 @@ eq(travelMacro(), nil, "and Travel is inert")
 WoW.counts[SCROLL] = 2
 refresh()
 
--- Travel clicked: the macro ran (the client's), the picker closes.
+-- Travel clicked: the macro ran (the client's). The picker waits a moment
+-- for the game's answer.
 check(travelMacro() ~= nil, "live before the click")
 travel:GetScript("PostClick")(travel, "LeftButton", false)
-check(not picker:IsShown(), "Travel closes the picker")
+check(picker:IsShown(), "Travel: the picker waits for the game's answer")
+-- The request alone (UNIT_SPELLCAST_SENT) is no answer: the server may refuse.
+WoW.fire("UNIT_SPELLCAST_SENT", "player", "Karuzo", "cast-1", 434752)
+check(picker:IsShown(), "the request alone keeps it up")
+-- The game refuses (a sleeping bag's rest isn't an inn or city): shown.
+WoW.fire("UNIT_SPELLCAST_FAILED", "player", "cast-1", 434752)
+WoW.fire("UI_ERROR_MESSAGE", 50, "You can't use that here.")
+eq(picker.hint:GetText(), "You can't use that here.", "the game's refusal is shown in the picker")
+local warn = ns.Colors.WARN
+eq(picker.hint._textColor and picker.hint._textColor[1], warn[1], "in the warning colour")
+WoW.advance(4)
+check(picker:IsShown(), "a refusal keeps the picker up past the wait")
+-- An unrelated error later is not taken for the scroll's answer.
+picker.rows[1]:GetScript("OnClick")(picker.rows[1])
+eq(picker.hint:GetText(), "Choose a party member", "a new choice clears the refusal")
+WoW.fire("UI_ERROR_MESSAGE", 50, "Not enough mana")
+eq(picker.hint:GetText(), "Choose a party member", "an error outside Travel's wait is ignored")
+-- Travel again, and this time the cast goes through: the picker goes.
+travel:GetScript("PostClick")(travel, "LeftButton", false)
+WoW.fire("UNIT_SPELLCAST_SENT", "player", "Karuzo", "cast-2", 434752)
+WoW.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-2", 434752)
+check(not picker:IsShown(), "the scroll's cast going through closes the picker")
 check(not travel:IsShown(), "and its secure button")
 eq(R.scrollSelected, KARUZO.guid, "the choice is kept for next time")
+-- No answer at all (a dialog of the game's own): it goes after the wait.
+node.button:GetScript("PostClick")(node.button, "LeftButton", false)
+travel:GetScript("PostClick")(travel, "LeftButton", false)
+check(picker:IsShown(), "waiting")
+WoW.advance(R.TRAVEL_WAIT + 0.1)
+check(not picker:IsShown(), "no answer: the picker closes after the wait")
 
 -- The close button, and a second click on the node, close it too.
 node.button:GetScript("PostClick")(node.button, "LeftButton", false)

@@ -139,6 +139,22 @@ function Node.Place(node, root, clock, radius)
     node.button:SetPoint("CENTER", root, "CENTER", x, y + Layout.DISC_Y)
 end
 
+-- The plate fits its label: never narrower than the bead's (size + 24), wider
+-- for a long one ("Join party member" ran past a bonus bead's 88 px, #59).
+local PLATE_PAD = 20
+function Node.FitPlate(node)
+    local fs = node.label
+    local width = 0
+    for _, method in ipairs({ "GetUnboundedStringWidth", "GetStringWidth" }) do
+        local fn = fs[method]
+        if type(fn) == "function" then
+            local ok, w = pcall(fn, fs)
+            if ok and type(w) == "number" and w > width then width = w end
+        end
+    end
+    node.plate:SetWidth(math.max(node.size + 24, math.ceil(width) + PLATE_PAD))
+end
+
 function Node.SetHover(node, on)
     node.hovered = on
     node.hoverTarget = on and 1 or 0
@@ -168,6 +184,7 @@ function Node.Update(node, resolved, state)
     node.icon:SetTexture(utility and resolved.icon or ns.Destinations:GetIcon(resolved, false))
     node.label:SetText(resolved.name or "")
     node.sub:SetText(resolved.subtitle or "")
+    Node.FitPlate(node)
 
     local usable = resolved.teleportKnown or resolved.portalKnown
     if resolved.id == "karazhan" then
