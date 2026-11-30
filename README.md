@@ -51,6 +51,12 @@ the default: *Swap clicks* in the options turns it round. Your hearthstone sits 
 
 ## Screenshots
 
+**Opening the wheel:** the game UI steps aside and your character turns to face the camera.
+When a teleport starts casting, the camera swings back behind you. Below, the top of the
+wheel at full size:
+
+![Opening the wheel, hovering destinations, then starting a teleport](https://raw.githubusercontent.com/Spotnick2/PortalRoulette/main/docs/screenshots/opening.gif)
+
 **One wheel per faction**, Horde and Alliance:
 
 ![The Horde and Alliance wheels](https://raw.githubusercontent.com/Spotnick2/PortalRoulette/main/docs/screenshots/wheels.jpg)
@@ -59,10 +65,10 @@ the default: *Swap clicks* in the options turns it round. Your hearthstone sits 
 
 ![The party picker next to the wheel](https://raw.githubusercontent.com/Spotnick2/PortalRoulette/main/docs/screenshots/scroll.jpg)
 
-**Before and after learning**: unlearned destinations are greyed out. Hovering a destination shows
-both spells and what they need:
+**Hovering a destination** shows both spells, which click casts each, and the runes the
+portal needs:
 
-![An unlearned wheel and the hover tooltip](https://raw.githubusercontent.com/Spotnick2/PortalRoulette/main/docs/screenshots/states.jpg)
+![The info line shown on hover](https://raw.githubusercontent.com/Spotnick2/PortalRoulette/main/docs/screenshots/hover.jpg)
 
 **The launcher** glows until you drag it onto an action bar:
 
