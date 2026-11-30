@@ -384,8 +384,10 @@ function IsShiftKeyDown() return false end
 WoW.sounds = {}
 -- PlaySoundFile returns willPlay and a handle; StopSound(handle, fadeMs).
 WoW.soundHandles, WoW.stoppedSounds = 0, {}
+-- WoW.soundRefused makes it refuse (false, no handle).
 function PlaySoundFile(path)
     WoW.sounds[#WoW.sounds + 1] = path
+    if WoW.soundRefused then return false end
     WoW.soundHandles = WoW.soundHandles + 1
     return true, WoW.soundHandles
 end
