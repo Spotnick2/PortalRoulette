@@ -22,6 +22,7 @@ Core\DB.lua
 Core\Events.lua
 Core\GlassUI.lua
 Core\Sound.lua
+Core\Music.lua
 Core\SecureAction.lua
 Data\Destinations.lua
 Data\Hearth.lua

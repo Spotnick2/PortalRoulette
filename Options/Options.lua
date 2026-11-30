@@ -182,6 +182,9 @@ local function build()
     h = heading(panel, "Sound", a, 0, -18)
     a = toggle(panel, h, "soundsEnabled", "Sounds")
     a = toggle(panel, a, "hoverSoundsEnabled", "Hover sounds")
+    -- Short labels: the column is about 300 px (the right one starts at 330).
+    a = toggle(panel, a, "cityMusic", "City music on hover")
+    a = toggle(panel, a, "cityMusicAlways", "Even with the game's music off")
     a = cycle(panel, a, "soundTheme", "Sound set", {
         { "addon", "Portal Roulette" }, { "game", "Game UI sounds" } })
     a = cycle(panel, a, "soundChannel", "Volume channel", {

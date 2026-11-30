@@ -13,6 +13,7 @@ Media/Glass/:
                     white with the shape in alpha (tinted and rotated in game)
   Spark_64.tga      a soft round spark for the energy running along links
   Glow_128.tga      a soft radial glow (hover halo behind beads)
+  MuteSlash_64.tga  the music button's mute bar, tinted red in game (#57)
 Requires Pillow and numpy.
 """
 
@@ -261,7 +262,23 @@ def orbit_dots(size=512, radius=0.9):
     return a
 
 
+def mute_slash(size=64):
+    """The music button's mute bar (#57): a rounded diagonal stroke, tinted red
+    in game, drawn over the greyed note. Supersampled for a clean edge."""
+    ss = 4
+    s = size * ss
+    img = Image.new("L", (s, s), 0)
+    d = ImageDraw.Draw(img)
+    a, b, w = 0.16 * s, 0.84 * s, int(0.13 * s)
+    d.line([(a, b), (b, a)], fill=255, width=w)
+    for x, y in ((a, b), (b, a)):  # round caps
+        d.ellipse([x - w / 2, y - w / 2, x + w / 2, y + w / 2], fill=255)
+    img = img.resize((size, size), Image.Resampling.LANCZOS)
+    return np.asarray(img, dtype=np.float32) / 255.0
+
+
 def main():
+    save_tga(mute_slash(), "MuteSlash_64.tga")
     save_tga(rune_band(), "RuneBand_512.tga")
     save_tga(radial(128, 1.6), "Glow_128.tga")
     save_tga(wisps(seed=71, kind="mist"), "Mist_512.tga")

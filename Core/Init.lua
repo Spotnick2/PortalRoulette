@@ -174,6 +174,10 @@ local function onOptionChanged(key)
         ns.LauncherButton:RefreshVisibility()
     elseif key == "showMinimapButton" then
         ns.Minimap:RefreshVisibility()
+    elseif key == "cityMusic" then
+        -- City music (#57): muting stops it now; the header's note follows.
+        if ns.db.cityMusic == false then ns.Music:Stop() end
+        if R.header then ns.Panels.UpdateMusicButton(R.header.music) end
     end
     -- The /pr macro's body follows the count option and the reagent state.
     if key == "actionBarCount" or key == "reagentDisplay" then

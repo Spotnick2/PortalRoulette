@@ -40,6 +40,24 @@ Destinations.LIST = {
     { id = "karazhan", kind = "bonus", outer = true, item = ns.Constants.ITEM_ATIESH, portalSpell = 28148, subtitle = "Atiesh only" },
 }
 
+-- Each destination's music (#57): its signature theme, the intro the game
+-- plays as you enter the city (AreaTable.IntroSound, or WMOAreaTable's for
+-- Ironforge and Undercity -> ZoneIntroMusicTable -> SoundKitEntry, build
+-- 71139): one FileDataID, played on hover. Not the zone's ambient sets
+-- (ZoneMusic, 2 to 8 files each), which are the music between the themes.
+-- Karazhan has no raid track or intro on Forever: the first file of Season of
+-- Discovery's Karazhan Crypts music (owner's pick).
+Destinations.MUSIC = {
+    stormwind = 8180884,     -- intro 61 "Valley of Heroes", kit 2541
+    ironforge = 8180963,     -- intro 341 "Ironforge City Intro", kit 7318
+    darnassus = 8180750,     -- intro 63 "Darnassus Intro", kit 3900
+    orgrimmar = 8181039,     -- intro 62 "Orgrimmar Intro", kit 3402
+    undercity = 8181009,     -- intro 281 "Undercity", kit 6080
+    thunder_bluff = 8180995, -- intro 381 "Thunderbluff Intro", kit 7076
+    dalaran = 8285946,       -- intro 1685 "Dalaran City Intro", kit 291657
+    karazhan = 6653571,      -- ZoneMusic 3098 "Karazhan Crypts - General - Walk", kit 280528
+}
+
 -- Pick the spell to use from a candidate list.
 local function resolveCandidates(candidates)
     if not candidates then

@@ -389,6 +389,7 @@ function Roulette:Close()
     self.escape:Hide()
     self:HideConfirm()
     self:HideInfo()
+    ns.Music:Stop()
     if ns.Sound then ns.Sound:Play("Close") end
     if Anim.Enabled() then
         self.openAnim:Stop()
@@ -450,6 +451,7 @@ function Roulette:ResetVisuals()
 end
 
 function Roulette:FinishClose()
+    ns.Music:Stop() -- every way out, the forced ones included
     Disc.Stop(self.disc)
     Panels.StopHeader(self.header)
     ns.HearthOrb.ResetHover(self.orb)
@@ -672,11 +674,14 @@ function Roulette:OnNodeEnter(node)
     if ns.Sound then
         ns.Sound:Play(resolved.id == "karazhan" and "KarazhanHover" or "NodeHover")
     end
+    -- The city's music while the bead is hovered (#57).
+    if self.open then ns.Music:Play(resolved.id) end
 end
 
 function Roulette:OnNodeLeave(node)
     Disc.SetLinkLit(self.disc, node.index, false)
     self:HideInfo()
+    ns.Music:Stop()
 end
 
 function Roulette:HideInfo()
@@ -814,6 +819,7 @@ end
 
 function Roulette:Initialize()
     local Events = ns.Events
+    ns.Music:Initialize()
     local function refresh()
         if Roulette.root then Roulette:Refresh() end
     end

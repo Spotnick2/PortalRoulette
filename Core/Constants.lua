@@ -42,6 +42,8 @@ ns.Constants = {
         showMinimapButton = true,
         showCompartment = true,
         soundsEnabled = true,
+        cityMusic = true, -- a destination's music while its bead is hovered (#57)
+        cityMusicAlways = false, -- with the game's music off, play it as a sound (#57)
         hoverSoundsEnabled = true,
         animationsEnabled = true,
         idleAnimationsEnabled = true,
@@ -98,6 +100,11 @@ ns.Media = {
     NODE_RING = ns.MediaRoot .. "Glass\\NodeRing_128.tga",
     SPECULAR = ns.MediaRoot .. "Glass\\Specular_64.tga",
     TITLE_GLINT = ns.MediaRoot .. "Glass\\TitleGlint_64.tga",
+    -- The music button (#57): the gold note (Tools/make_music_art.py, from
+    -- Codex's image_gen source in Tools/Art/Music) and the slash over it when
+    -- muted (Tools/make_art.py, white, tinted red in game).
+    MUSIC_NOTE = ns.MediaRoot .. "Glass\\MusicNote_64.tga",
+    MUTE_SLASH = ns.MediaRoot .. "Glass\\MuteSlash_64.tga",
     LINK_GLOW = ns.MediaRoot .. "Glass\\LinkGlow_256x32.tga",
     COMET = ns.MediaRoot .. "Glass\\Comet_64.tga",
     SHIMMER = ns.MediaRoot .. "Glass\\Shimmer_256.tga",
