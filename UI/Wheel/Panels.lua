@@ -513,12 +513,19 @@ local function fitsOnScreen(pill, node, side, gap)
     return left - gap - w >= screenL
 end
 
-function Panels.ShowInfo(pill, node, discCenter, lines)
+-- The pill's text and its size for that text. Every hover sets both: the
+-- pill is shared, so a size left from another node's text never carries
+-- over (the hearth orb's after a long portal line, Codex, #55).
+function Panels.SetInfoText(pill, lines)
     pill.line1:SetText(lines[1] or "")
     pill.line2:SetText(lines[2] or "")
     local h = (lines[2] and lines[2] ~= "") and 52 or 32
     local w = math.max(textWidth(pill.line1), textWidth(pill.line2)) + INFO_PAD + 2
     pill:SetSize(math.max(INFO_MIN_W, math.min(INFO_MAX_W, math.ceil(w))), h)
+end
+
+function Panels.ShowInfo(pill, node, discCenter, lines)
+    Panels.SetInfoText(pill, lines)
     pill:ClearAllPoints()
     -- Its side of the disc, unless it would leave the screen there and fits
     -- on the other: a large wheel scale put Karazhan's pill past the right
