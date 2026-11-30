@@ -29,14 +29,31 @@ local Roulette = {
 }
 ns.Roulette = Roulette
 
--- The diamond of the approved mockup (docs/mockups): capitals at 12, 3 and
--- 6 inside the disc, Dalaran at 9, Karazhan a satellite outside the disc at
--- about 4 o'clock, linked to the rim.
-local CAPITAL_CLOCKS = { 12, 3, 6 }
-local BONUS_SLOTS = {
-    dalaran = { clock = 9, radius = "NODE_RADIUS" },
-    karazhan = { clock = 4, radius = "OUTER_RADIUS", outer = true },
+-- Each faction's layout. Alliance: the diamond of the approved mockup
+-- (docs/mockups/forever-layout.png): capitals at 12, 3 and 6 inside the
+-- disc, Dalaran at 9, Karazhan a satellite outside the disc at about
+-- 4 o'clock, linked to the rim. Horde has no Dalaran (Alliance only, #53):
+-- a tripod at 12, 4 and 8. Karazhan stays at 4 o'clock outside the rim, on
+-- Undercity's ray: its link reads as that spoke's extension (owner).
+-- Capitals take the clocks in Destinations.LIST order.
+local LAYOUTS = {
+    [ns.Constants.FACTION_ALLIANCE] = {
+        capitals = { 12, 3, 6 },
+        bonus = {
+            dalaran = { clock = 9, radius = "NODE_RADIUS" },
+            karazhan = { clock = 4, radius = "OUTER_RADIUS", outer = true },
+        },
+    },
+    [ns.Constants.FACTION_HORDE] = {
+        capitals = { 12, 4, 8 },
+        bonus = {
+            karazhan = { clock = 4, radius = "OUTER_RADIUS", outer = true },
+        },
+    },
 }
+local CAPITALS = 3
+local BONUS_IDS = { "dalaran", "karazhan" }
+Roulette.LAYOUTS = LAYOUTS
 
 local function printf(msg)
     if ns.Print then ns.Print(msg) end
@@ -94,23 +111,18 @@ function Roulette:Create()
     previewChip:Hide()
     self.previewChip = previewChip
 
-    -- Node slots, created once: 3 capitals + 2 bonus.
-    for i, clock in ipairs(CAPITAL_CLOCKS) do
+    -- Node slots, created once: 3 capitals + 2 bonus. Where they sit is the
+    -- faction's layout (ApplyLayout).
+    for i = 1, CAPITALS do
         self.slots[i] = Node.Create(root, i, Layout.NODE)
-        Node.Place(self.slots[i], root, clock, Layout.NODE_RADIUS)
     end
     self.bonusSlots = {}
-    local i = #self.slots
-    for _, id in ipairs({ "dalaran", "karazhan" }) do
-        local slot = BONUS_SLOTS[id]
-        i = i + 1
-        local node = Node.Create(root, i, Layout.BONUS)
-        node.outer = slot.outer
-        node.radius = Layout[slot.radius]
-        Node.Place(node, root, slot.clock, node.radius)
-        self.slots[i] = node
+    for _, id in ipairs(BONUS_IDS) do
+        local node = Node.Create(root, #self.slots + 1, Layout.BONUS)
+        self.slots[#self.slots + 1] = node
         self.bonusSlots[id] = node
     end
+    self:ApplyLayout(ns.Destinations:GetPlayerFaction())
 
     self.openAnim = Anim.Appear(stage, 0.35, 0.7)
     self.closeAnim = Anim.Disappear(stage, 0.18, 0.9)
@@ -185,9 +197,33 @@ function Roulette:IsGrouped()
     return IsInGroup() and true or false
 end
 
+-- Places the slots for `faction`'s layout. The node buttons are secure:
+-- out of combat only, so a change in combat waits for the next Resolve
+-- after it. A bonus slot the layout has no place for stays empty.
+function Roulette:ApplyLayout(faction)
+    local layout = LAYOUTS[faction] or LAYOUTS[ns.Constants.FACTION_ALLIANCE]
+    if self.layout == layout or InCombatLockdown() then
+        return
+    end
+    for i, clock in ipairs(layout.capitals) do
+        Node.Place(self.slots[i], self.root, clock, Layout.NODE_RADIUS)
+    end
+    for id, node in pairs(self.bonusSlots) do
+        local slot = layout.bonus[id]
+        node.placed = slot ~= nil
+        if slot then
+            node.outer = slot.outer
+            Node.Place(node, self.root, slot.clock, Layout[slot.radius])
+        end
+    end
+    self.layout = layout
+end
+
 -- Assign resolved destinations to slots.
 function Roulette:Resolve()
+    self:ApplyLayout(ns.Destinations:GetPlayerFaction())
     local list = ns.Destinations:Resolve(self.preview)
+    -- Capitals in Destinations.LIST order: the layout's clocks in turn.
     local capitals, bonus = {}, {}
     for _, r in ipairs(list) do
         if r.kind == "capital" then
@@ -196,17 +232,12 @@ function Roulette:Resolve()
             bonus[r.id] = r
         end
     end
-    -- Capitals keep their data clock order (12, 4, 8).
-    table.sort(capitals, function(a, b)
-        local order = { [12] = 1, [3] = 2, [6] = 3 }
-        return (order[a.clock] or 9) < (order[b.clock] or 9)
-    end)
     self.assigned = {}
-    for i = 1, #CAPITAL_CLOCKS do
+    for i = 1, CAPITALS do
         self.assigned[self.slots[i]] = capitals[i]
     end
     for id, node in pairs(self.bonusSlots) do
-        self.assigned[node] = bonus[id]
+        self.assigned[node] = node.placed and bonus[id] or nil
     end
 
     local spellIDs = {}
@@ -630,6 +661,10 @@ function Roulette:OnNodeEnter(node)
     local lines = {}
     lines[#lines + 1] = teleportLine(resolved)
     lines[#lines + 1] = portalLine(resolved, self.reagentState)
+    -- A destination nobody is known to learn yet (Dalaran) says so until it is.
+    if resolved.entry and resolved.entry.unsure and not resolved.teleportKnown then
+        lines[#lines + 1] = "|cff999999" .. resolved.entry.unsure .. "|r"
+    end
     if #lines == 0 then
         lines[1] = resolved.name
     end

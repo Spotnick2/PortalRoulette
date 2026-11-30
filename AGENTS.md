@@ -72,12 +72,18 @@ the dev probe (`Tools/PortalRouletteProbe`, `/fp pr`) before code relies on it.
 - The main UI is one **frosted-glass disc** (LibGlass) floating over the world, with no rectangular
   window. Visual targets: `docs/mockups/forever-layout.png` (layout, the approved one) and
   `docs/mockups/forever-glass-wheel.png` (glass material).
-  - **Capitals** sit on a diamond inside the disc at 12/3/6 o'clock: Alliance Stormwind/Ironforge/
-    Darnassus, Horde Orgrimmar/Undercity/Thunder Bluff. Labels sit under the beads.
-  - **Dalaran** (Teleport: Dalaran, new in Forever, teleport only) sits inside the disc at 9 o'clock,
-    shown once learned.
-  - **Karazhan** (Atiesh only) is a satellite outside the disc at about 4 o'clock, linked to the rim,
-    as in TBC. A hidden bonus leaves its place empty.
+  - **Layout per faction** (`LAYOUTS`, `UI/Wheel/Roulette.lua`; #53). Teleport: Dalaran is Alliance
+    only (its SkillLineAbility race masks are the Alliance teleports'), so the Alliance keeps the
+    diamond below and the Horde has a **tripod**: capitals at 12/4/8. The slots are placed again
+    when the faction changes, out of combat only.
+  - **Capitals**, Alliance: a diamond inside the disc at 12/3/6 o'clock, Stormwind/Ironforge/
+    Darnassus. Horde: the tripod, Orgrimmar/Undercity/Thunder Bluff. Labels sit under the beads.
+  - **Dalaran** (Teleport: Dalaran, new in Forever, Alliance only, teleport only) sits inside the
+    disc at 9 o'clock. It shows dimmed with "Learn at 50" until learned, and its tooltip says it may
+    not be in the game yet (no trainer known, #53).
+  - **Karazhan** (Atiesh only) is a satellite outside the disc at about 4 o'clock, linked to the
+    rim, as in TBC. Its link reads as the extension of a capital's spoke: for the Horde it is on
+    Undercity's ray. A hidden bonus leaves its place empty.
   - **Center:** a smart hearth orb (Hearthstone, then Crumbling Hearthstone, then owned hearth toys)
     with a cooldown arc and the bind location.
   - **Reagent strip** under the disc: Rune of Teleportation and Rune of Portals counts (reagent bag

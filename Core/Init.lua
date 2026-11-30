@@ -67,7 +67,10 @@ local function printDebugState()
         .. valueToText(R.hearthSource and R.hearthSource.id))
     for _, node in ipairs(R.slots) do
         local resolved = R.assigned and R.assigned[node]
-        printButtonAttributes((resolved and resolved.name or "empty") .. " @" .. node.clock, node.button)
+        -- A slot the faction's layout never places (the Horde's Dalaran slot,
+        -- #53) has no clock: labelled, so the dump goes on (Codex, #56).
+        local where = node.clock and (" @" .. node.clock) or " (not placed)"
+        printButtonAttributes((resolved and resolved.name or "empty") .. where, node.button)
     end
     printButtonAttributes("Hearth orb", R.orb.button)
     -- Animations actually running (to tell "too subtle" from "not playing").

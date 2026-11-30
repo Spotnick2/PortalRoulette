@@ -126,7 +126,7 @@ check(math.abs(link.progress - progress - 0.1) < 0.00001, "hover does not change
 -- Its bright head is .32*quad ahead of the center, tail begins .25*quad
 -- behind it. Even the full longitudinal quad must stay between both rims.
 for _, radius in ipairs({ 150, 295 }) do
-    for _, clock in ipairs({ 12, 3, 6, 9, 4 }) do
+    for _, clock in ipairs({ 12, 3, 6, 9, 4, 8, 2 }) do -- both layouts' places (#53)
         local x, y = ns.Layout.ClockOffset(clock, radius)
         ns.Disc.Link(disc, 99, x, y, 66, 72, ns.Colors.TELEPORT, 1)
         local sample = disc.links[99]

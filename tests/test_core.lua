@@ -39,9 +39,9 @@ local byId = {}
 for _, r in ipairs(list) do byId[r.id] = r end
 check(byId.stormwind and byId.ironforge and byId.darnassus, "the three Alliance capitals")
 check(not byId.orgrimmar, "no Horde city on an Alliance character")
-eq(byId.stormwind.clock, 12, "Stormwind at 12")
-eq(byId.ironforge.clock, 3, "Ironforge at 3")
-eq(byId.darnassus.clock, 6, "Darnassus at 6")
+local order = {}
+for _, r in ipairs(list) do if r.kind == "capital" then order[#order + 1] = r.id end end
+eq(table.concat(order, ","), "stormwind,ironforge,darnassus", "capitals in wheel order")
 eq(byId.stormwind.teleportKnown, true, "a known teleport")
 eq(byId.darnassus.teleportKnown, false, "an existing but unlearned teleport")
 eq(byId.stormwind.name, "Stormwind", "names come from the spell")
@@ -58,6 +58,36 @@ byId = {}
 for _, r in ipairs(ns.Destinations:Resolve(true)) do byId[r.id] = r end
 check(byId.dalaran and byId.dalaran.teleportKnown, "preview shows Dalaran")
 eq(byId.karazhan.state, "ready", "preview shows Karazhan ready")
+-- Dalaran is Alliance only (#53): a Horde character never gets it.
+db.debugFaction = "Horde"
+byId = {}
+for _, r in ipairs(ns.Destinations:Resolve(true)) do byId[r.id] = r end
+check(byId.orgrimmar and not byId.stormwind, "Horde: the Horde capitals")
+check(not byId.dalaran, "Horde: no Dalaran, even in preview")
+check(byId.karazhan, "Horde: Karazhan stays")
+-- A wheel first built on a Horde character never places the Dalaran slot,
+-- and opening and closing still animate every slot (Bugsy, 2026-11-30:
+-- Roulette.lua:358, 'disappear' a nil value).
+local R = ns.Roulette
+check(pcall(R.Open, R), "Horde: the first opening doesn't error")
+check(R.open, "Horde: the wheel opens")
+check(not R.bonusSlots.dalaran.placed, "Horde: the Dalaran slot is never placed")
+for _, node in ipairs(R.slots) do
+    check(node.appear and node.disappear, "every slot has its animations")
+end
+-- /pr debug dumps every slot, the unplaced one too, and gets to its end
+-- (Codex, #56: the Dalaran slot's nil clock aborted it).
+local debugOk, debugErr = pcall(H.slash, "PORTALROULETTE", "debug")
+check(debugOk, "Horde: /pr debug doesn't error: " .. tostring(debugErr))
+check(H.messagesMatching("%(not placed%)") > 0, "Horde: the unplaced slot is labelled")
+check(H.messagesMatching("Hearth orb") > 0, "Horde: the dump reaches the hearth orb")
+check(H.messagesMatching("effects: updater") > 0, "Horde: and its end")
+check(pcall(R.Close, R), "Horde: closing doesn't error")
+WoW.advance(1)
+check(pcall(R.Open, R), "Horde: reopening doesn't error")
+R:Close()
+WoW.advance(1)
+db.debugFaction = "auto"
 
 -- Karazhan states.
 WoW.items[22589] = "Atiesh, Greatstaff of the Guardian"
