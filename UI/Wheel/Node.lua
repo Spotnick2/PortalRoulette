@@ -124,14 +124,18 @@ function Node.Create(root, index, size)
 end
 
 -- Secure buttons anchor to the (stationary) root, never to an animated frame.
+-- Moving one is out of combat only; placing again (the layout follows the
+-- faction) reuses the animations made the first time.
 function Node.Place(node, root, clock, radius)
-    node.clock = clock
+    node.clock, node.radius = clock, radius
     local x, y = Layout.ClockOffset(clock, radius)
     node.button:ClearAllPoints()
     node.button:SetPoint("CENTER", root, "CENTER", x, y + Layout.DISC_Y)
     plateAnchor(node.plate, node.visual)
-    node.appear = Anim.Appear(node.visual, 0.3, 0.4, 0.12 + (node.index - 1) * 0.07)
-    node.disappear = Anim.Disappear(node.visual, 0.15, 0.8)
+    if not node.appear then
+        node.appear = Anim.Appear(node.visual, 0.3, 0.4, 0.12 + (node.index - 1) * 0.07)
+        node.disappear = Anim.Disappear(node.visual, 0.15, 0.8)
+    end
 end
 
 function Node.SetHover(node, on)

@@ -61,6 +61,47 @@ eq(R.orb.button:GetAttribute("type1"), "macro", "the hearth orb")
 eq(R.orb.button:GetAttribute("macrotext1"), "/use item:6948", "uses the Hearthstone")
 check(nodeFor("dalaran") and not executable(nodeFor("dalaran").button), "Dalaran shown but not castable until learned")
 
+-- Layouts (#53). Alliance: the diamond, Dalaran at 9, Karazhan at 4.
+local function clockOf(id) local n = nodeFor(id) return n and n.clock end
+eq(clockOf("stormwind"), 12, "Alliance: Stormwind at 12")
+eq(clockOf("ironforge"), 3, "Alliance: Ironforge at 3")
+eq(clockOf("darnassus"), 6, "Alliance: Darnassus at 6")
+eq(clockOf("dalaran"), 9, "Alliance: Dalaran at 9")
+eq(R.bonusSlots.karazhan.clock, 4, "Alliance: Karazhan's slot at 4")
+-- Until it is learned, Dalaran's tooltip says it may not be in the game yet.
+R:OnNodeEnter(nodeFor("dalaran"))
+check(R.info.line1:GetText():find("Learn at 50", 1, true), "Dalaran: learn at 50")
+check(R.info.line2:GetText():find("may not be in the game yet", 1, true), "Dalaran: may not be in the game yet")
+R:OnNodeLeave(nodeFor("dalaran"))
+R:OnNodeEnter(sw)
+check(not (R.info.line2:GetText() or ""):find("may not be", 1, true), "a capital says nothing of the kind")
+R:OnNodeLeave(sw)
+-- Horde: no Dalaran, a tripod at 12/4/8, Karazhan at 2. The slots move out
+-- of combat only.
+WoW.spells[3567] = { name = "Teleport: Orgrimmar", known = true }
+WoW.spells[3563] = { name = "Teleport: Undercity" }
+WoW.spells[3566] = { name = "Teleport: Thunder Bluff" }
+ns.db.debugFaction = "Horde"
+WoW.combat = true
+R:Refresh()
+eq(R.slots[1].clock, 12, "in combat the slots stay where they are")
+eq(R.slots[2].clock, 3, "in combat: still the diamond")
+WoW.combat = false
+R:Refresh()
+WoW.advance(0)
+eq(clockOf("orgrimmar"), 12, "Horde: Orgrimmar at 12")
+eq(clockOf("undercity"), 4, "Horde: Undercity at 4")
+eq(clockOf("thunder_bluff"), 8, "Horde: Thunder Bluff at 8")
+eq(nodeFor("dalaran"), nil, "Horde: no Dalaran")
+check(not R.bonusSlots.dalaran.button:IsShown(), "Horde: the Dalaran slot is hidden")
+eq(R.bonusSlots.karazhan.clock, 2, "Horde: Karazhan at 2")
+eq(nodeFor("karazhan"), R.bonusSlots.karazhan, "Horde: Karazhan still shows")
+ns.db.debugFaction = "auto"
+R:Refresh()
+WoW.advance(0)
+eq(clockOf("ironforge"), 3, "back to Alliance: the diamond again")
+eq(clockOf("dalaran"), 9, "and Dalaran at 9")
+
 -- Visuals never take the mouse.
 for _, node in ipairs(R.slots) do
     check(not node.visual:IsMouseEnabled(), "node visuals are mouse-disabled")
