@@ -211,6 +211,16 @@ local longest = math.max(R.info.line1:GetStringWidth(), R.info.line2:GetStringWi
 check(R.info:GetWidth() >= math.min(440, longest + 24), "the info pill is as wide as its longer line")
 check(R.info:GetWidth() >= 250 and R.info:GetWidth() <= 440, "within 250 and 440 px")
 R:OnNodeLeave(sw)
+-- The pill is shared: the hearth orb's hover sizes it for its own text, not
+-- the width a long portal line left (Codex, #55).
+R:OnOrbEnter(R.orb)
+local orbWidth = R.info:GetWidth()
+R:OnOrbLeave()
+R.info.line2:SetText(string.rep("W", 60)) -- a wide pill left from another hover
+R.info:SetWidth(440)
+R:OnOrbEnter(R.orb)
+eq(R.info:GetWidth(), orbWidth, "the orb's pill is as wide as its own text, whatever came before")
+R:OnOrbLeave()
 -- On screen: an outer node near the right edge (a large wheel scale) gets
 -- its pill on the left instead; with room, it stays on its side.
 check(R.info:IsClampedToScreen(), "the info pill is clamped to the screen")
