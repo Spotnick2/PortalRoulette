@@ -137,6 +137,11 @@ function Roulette:Create()
         function() Roulette:HideScrollPicker() end)
     local travel = SA.Create(root, "PortalRouletteScrollTravel")
     travel:SetFrameLevel(self.scrollPicker:GetFrameLevel() + 20)
+    -- PreClick runs before the secure action: errors raised between it and
+    -- PostClick were raised by the click itself.
+    travel:SetScript("PreClick", function()
+        Roulette.errorsAtClick = Roulette.uiErrors or 0
+    end)
     travel:SetScript("PostClick", function(_, mouseButton, down)
         if down or mouseButton ~= "LeftButton" then return end
         Roulette:OnTravelClick()
@@ -432,6 +437,8 @@ function Roulette:Open()
     self:Resolve()
     SA.RunSyncs() -- out of combat: attributes are current before the first click
     self:Paint()
+    -- A scroll cooldown already running: its countdown starts (Codex, #60).
+    if self.scroll and self.scroll.state == "cooldown" then self:RefreshScroll() end
 
     self.closeAnim:Stop()
     self.root:Show()
@@ -816,7 +823,7 @@ function Roulette:ShowScrollPicker()
         return
     end
     local picker = self.scrollPicker
-    self.scrollError, self.travelPendingUntil = nil, nil -- a fresh opening
+    self.scrollError, self.travelAttempt = nil, nil -- a fresh opening
     Panels.UpdateScrollPicker(picker, self.scroll, self.scrollSelected)
     Panels.PlaceScrollPicker(picker, node)
     picker:Show()
@@ -830,6 +837,7 @@ function Roulette:HideScrollPicker()
     if not picker or not picker:IsShown() then
         return
     end
+    self.travelAttempt = nil -- closed: no answer is waited for any more
     picker:Hide()
     local node = self.bonusSlots and self.bonusSlots.scroll
     if node then
@@ -850,7 +858,9 @@ end
 function Roulette:PickMember(guid)
     if InCombatLockdown() then return end
     self.scrollSelected = guid
-    self.scrollError = nil -- a new choice: the last refusal no longer applies
+    -- A new choice: the last refusal no longer applies, and a Travel still
+    -- waiting for its answer is not this one's (Codex, #60).
+    self.scrollError, self.travelAttempt = nil, nil
     if self.scroll then
         Panels.UpdateScrollPicker(self.scrollPicker, self.scroll, guid)
     end
@@ -878,24 +888,72 @@ function Roulette:OnTravelClick()
     self.scrollError = nil
     self.travelPending = (self.travelPending or 0) + 1
     local token = self.travelPending
-    self.travelPendingUntil = GetTime() + self.TRAVEL_WAIT
+    local now = GetTime()
+    -- errorsAtSent: errors counted when the scroll's request went out. The
+    -- request may have gone during the click itself: from PreClick, then.
+    self.travelAttempt = { token = token, at = now, untilAt = now + self.TRAVEL_WAIT,
+                           errorsAtSent = self.errorsAtClick or self.uiErrors or 0 }
     C_Timer.After(self.TRAVEL_WAIT, function()
-        if Roulette.travelPending == token and Roulette.travelPendingUntil then
-            Roulette.travelPendingUntil = nil
+        local attempt = Roulette.travelAttempt
+        if attempt and attempt.token == token then
+            Roulette.travelAttempt = nil
             if not Roulette.scrollError then Roulette:HideScrollPicker() end
         end
     end)
+    -- A client-side refusal is raised while the macro runs: between PreClick
+    -- and this PostClick. Counted, not timed, so an error from just before
+    -- the click in the same frame is never taken for it.
+    local last = self.lastUIError
+    if last and self.errorsAtClick and (self.uiErrors or 0) > self.errorsAtClick then
+        self:ShowScrollRefusal(last.message)
+    end
+    self.errorsAtClick = nil
 end
 
-Roulette.TRAVEL_WAIT = 3 -- seconds the picker waits for the game's answer to Travel
+Roulette.TRAVEL_WAIT = 3       -- seconds the picker waits for the game's answer to Travel
+Roulette.ERROR_NEAR_CAST = 0.5 -- an error this close to the scroll's own cast event is its
 
--- The game refused something (UI_ERROR_MESSAGE) while Travel waits: that is
--- its answer to the scroll. Shown in the picker, as the game words it.
+-- The game's error event carries no item or cast (UI_ERROR_MESSAGE: an error
+-- type and its text, 71139), so an error is the scroll's only when it can be
+-- tied to the current Travel attempt (Codex, #60):
+--   * raised during the Travel click itself (a client-side refusal: counted
+--     between PreClick and PostClick), or
+--   * raised after the scroll's own request went out AND within
+--     ERROR_NEAR_CAST of its failure event, before or after it (a server-side
+--     refusal: UNIT_SPELLCAST_FAILED names the spell).
+-- Anything else in the wait (another spell failing, say) is ignored.
 function Roulette:OnUIError(message)
-    if not (self.travelPendingUntil and GetTime() <= self.travelPendingUntil) then return end
-    if not (self.scrollPicker and self.scrollPicker:IsShown()) then return end
     if not API.Readable(message) or type(message) ~= "string" or message == "" then return end
-    self.travelPendingUntil = nil
+    local now = GetTime()
+    self.uiErrors = (self.uiErrors or 0) + 1
+    self.lastUIError = { message = message, at = now, seq = self.uiErrors }
+    local attempt = self.travelAttempt
+    if not (attempt and now <= attempt.untilAt) then return end
+    if attempt.failedAt and now - attempt.failedAt <= self.ERROR_NEAR_CAST then
+        self:ShowScrollRefusal(message)
+    end
+end
+
+-- The scroll's own cast event during the attempt: its request (SENT) marks
+-- which errors can be its; its failure takes the last such error, if close.
+function Roulette:OnScrollCastEvent(failed)
+    local attempt = self.travelAttempt
+    if not attempt then return end
+    if not failed then
+        attempt.errorsAtSent = self.uiErrors or 0
+        return
+    end
+    local now = GetTime()
+    attempt.failedAt = now
+    local last = self.lastUIError
+    if last and last.seq > attempt.errorsAtSent and now - last.at <= self.ERROR_NEAR_CAST then
+        self:ShowScrollRefusal(last.message)
+    end
+end
+
+function Roulette:ShowScrollRefusal(message)
+    if not (self.scrollPicker and self.scrollPicker:IsShown()) then return end
+    self.travelAttempt = nil
     self.scrollError = message
     self:Trace("scroll refused: " .. message)
     if self.scroll then
@@ -979,11 +1037,12 @@ end
 -- (UNIT_SPELLCAST_SENT): the server may still refuse it, and the picker
 -- then shows why.
 function Roulette:OnScrollCastAccepted()
-    self.travelPendingUntil, self.scrollError = nil, nil
+    self.travelAttempt, self.scrollError = nil, nil
     self:HideScrollPicker()
 end
 
 function Roulette:OnCastStart(info)
+    if info.id == "scroll" then self:OnScrollCastEvent(false) end -- the request (SENT)
     if not self.open then
         return
     end
@@ -1003,7 +1062,9 @@ function Roulette:OnCastConfirmed(info)
 end
 
 function Roulette:OnCastEnd(info, succeeded)
-    if succeeded and info.id == "scroll" then self:OnScrollCastAccepted() end
+    if info.id == "scroll" then
+        if succeeded then self:OnScrollCastAccepted() else self:OnScrollCastEvent(true) end
+    end
     if succeeded and self.open and info.mode ~= "utility" then
         self:Close()
     end

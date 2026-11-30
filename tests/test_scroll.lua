@@ -204,6 +204,49 @@ picker.rows[1]:GetScript("OnClick")(picker.rows[1])
 eq(picker.hint:GetText(), "Choose a party member", "a new choice clears the refusal")
 WoW.fire("UI_ERROR_MESSAGE", 50, "Not enough mana")
 eq(picker.hint:GetText(), "Choose a party member", "an error outside Travel's wait is ignored")
+-- Errors are the scroll's only when tied to the attempt (Codex, #60): an
+-- unrelated one inside the wait, with no scroll cast event near it, is
+-- ignored, and the scroll's own refusal after it is still shown.
+travel:GetScript("PostClick")(travel, "LeftButton", false)
+WoW.advance(1)
+WoW.fire("UI_ERROR_MESSAGE", 51, "Not enough mana")
+eq(picker.hint:GetText(), "Choose a party member", "an unrelated error in the wait is ignored")
+WoW.fire("UNIT_SPELLCAST_SENT", "player", "Karuzo", "cast-3", 434752)
+WoW.advance(0.3)
+WoW.fire("UNIT_SPELLCAST_FAILED", "player", "cast-3", 434752)
+WoW.fire("UI_ERROR_MESSAGE", 50, "You can't use that here.")
+eq(picker.hint:GetText(), "You can't use that here.", "the scroll's own refusal after it is shown")
+-- An error just before the scroll's failure event is its too.
+picker.rows[1]:GetScript("OnClick")(picker.rows[1])
+travel:GetScript("PostClick")(travel, "LeftButton", false)
+WoW.fire("UNIT_SPELLCAST_SENT", "player", "Karuzo", "cast-4", 434752)
+WoW.advance(0.5)
+WoW.fire("UI_ERROR_MESSAGE", 50, "Target is not resting.")
+WoW.advance(0.1)
+WoW.fire("UNIT_SPELLCAST_FAILED", "player", "cast-4", 434752)
+eq(picker.hint:GetText(), "Target is not resting.", "an error just before the failure event is the scroll's")
+-- A client-side refusal is raised during the click itself, before PostClick.
+picker.rows[1]:GetScript("OnClick")(picker.rows[1])
+WoW.advance(1)
+WoW.fire("UI_ERROR_MESSAGE", 51, "Not enough mana") -- just before the click, same frame
+travel:GetScript("PreClick")(travel, "LeftButton", false)
+travel:GetScript("PostClick")(travel, "LeftButton", false)
+eq(picker.hint:GetText(), "Choose a party member", "an error from just before the click isn't the click's")
+picker.rows[1]:GetScript("OnClick")(picker.rows[1])
+travel:GetScript("PreClick")(travel, "LeftButton", false)
+WoW.fire("UI_ERROR_MESSAGE", 50, "You can't do that yet.") -- raised by the click's macro
+travel:GetScript("PostClick")(travel, "LeftButton", false)
+eq(picker.hint:GetText(), "You can't do that yet.", "an error raised during the click is the scroll's")
+-- Picking another member mid-wait drops the attempt: a late refusal isn't shown.
+picker.rows[1]:GetScript("OnClick")(picker.rows[1])
+travel:GetScript("PostClick")(travel, "LeftButton", false)
+WoW.advance(0.2)
+picker.rows[1]:GetScript("OnClick")(picker.rows[1])
+WoW.fire("UNIT_SPELLCAST_FAILED", "player", "cast-5", 434752)
+WoW.fire("UI_ERROR_MESSAGE", 50, "You can't use that here.")
+eq(picker.hint:GetText(), "Choose a party member", "a new choice drops the waiting attempt")
+WoW.advance(R.TRAVEL_WAIT + 0.1)
+check(picker:IsShown(), "and its timer leaves the picker up")
 -- Travel again, and this time the cast goes through: the picker goes.
 travel:GetScript("PostClick")(travel, "LeftButton", false)
 WoW.fire("UNIT_SPELLCAST_SENT", "player", "Karuzo", "cast-2", 434752)
@@ -239,6 +282,21 @@ eq(#picker.rows, 4, "four rows at most")
 check(picker.rows[4]:IsShown(), "a full party fills them")
 local fullHeight = picker:GetHeight()
 check(fullHeight < 330, "the panel stays compact (" .. fullHeight .. ")")
+
+-- Opening the wheel while a cooldown runs starts its countdown, with no
+-- cooldown event (Codex, #60).
+R:Close()
+WoW.advance(1)
+WoW.cooldowns[SCROLL] = { WoW.now, 3 }
+H.slash("PORTALROULETTE", "")
+node.button:GetScript("PostClick")(node.button, "LeftButton", false)
+local first = picker.hint:GetText()
+check(first:find("^Ready in"), "opened on a cooldown: " .. tostring(first))
+WoW.advance(1)
+check(picker.hint:GetText() ~= first and picker.hint:GetText():find("^Ready in"), "it counts down: " .. tostring(picker.hint:GetText()))
+WoW.cooldowns[SCROLL] = nil
+WoW.advance(1.1)
+eq(picker.hint:GetText(), "Choose a party member", "and ends by itself")
 
 -- Moving or scaling the wheel closes the picker first, so Travel's hitbox
 -- never parts from its look (Codex, #60).
