@@ -1,5 +1,29 @@
 # Changelog
 
+## v1.4.0
+
+- New: **Scroll of Liminal Passage** on the wheel, a node at its lower left that takes you to a
+  party member. Click it to pick a member from your party, then **Travel** uses one scroll.
+  Picking someone uses nothing. The node shows how many scrolls you have, or why you can't use
+  one now: no scrolls, not in a party, not resting, or the scroll's cooldown. Both of you must be
+  resting at an inn or a city. The game checks that for the other player, since addons can't see
+  it.
+- New: **city music** (on by default). Hovering a destination plays its city's theme, the music
+  the game plays as you enter the city. Karazhan plays Deadwind Pass's. Leaving the destination,
+  closing the wheel or entering combat brings the zone's music back. The note next to the gear
+  mutes it, and so does Sound > *City music on hover*. *Even with the game's music off* (off by
+  default) plays it as a sound when your game music is turned off.
+- New option (Launcher, off by default): **Rune count on the action bar**. The `/pr` macro's
+  button shows your Rune of Teleportation or Rune of Portals count. At 0 the button greys out,
+  but a click still opens the wheel. While your reagents are free, there's no count.
+- Teleport: Dalaran is for the Alliance only, so it no longer shows on the Horde wheel. Horde
+  capitals now sit in a triangle: Orgrimmar, Undercity and Thunder Bluff. Until you learn it,
+  Dalaran's tooltip says it may not be in the game yet, since no trainer is known to teach it.
+- The grouped-teleport question is easier to read: a dark card over a dimmed wheel, which also
+  helps with Glass UI's Pearl look.
+- The info line shown while you hover a destination widens to fit its text. The portal line's
+  rune count used to be cut off.
+
 ## v1.3.0
 
 - New option (Wheel, off by default): **Swap clicks**. Left-click opens the portal and

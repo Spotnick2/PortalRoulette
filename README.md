@@ -11,10 +11,14 @@ the default: *Swap clicks* in the options turns it round. Your hearthstone sits 
 ## Features
 
 - **One wheel per faction.**
-  - Alliance: Stormwind, Ironforge, Darnassus.
+  - Alliance: Stormwind, Ironforge, Darnassus, and Dalaran (Forever's new Teleport: Dalaran).
   - Horde: Orgrimmar, Undercity, Thunder Bluff.
-  - Every faction: Dalaran (Forever's new Teleport: Dalaran) inside the wheel, and Karazhan as a
-    satellite linked to the wheel for Atiesh owners.
+  - Karazhan, as a satellite linked to the wheel, for Atiesh owners.
+- **Scroll of Liminal Passage.** A second satellite takes you to a party member: pick who from
+  your party, then **Travel** uses one scroll. It shows how many scrolls you have, or why you
+  can't travel right now.
+- **City music.** Hovering a destination plays its city's theme, the music the game plays as you
+  enter it. The note next to the gear mutes it.
 - **Left-click teleports, right-click opens a portal**, from secure, combat-safe buttons. Prefer
   it the other way round? Tick *Swap clicks* in the options. Destinations you haven't learned yet
   stay on the wheel, dimmed, and their tooltip shows the level you learn them at.
@@ -22,7 +26,7 @@ the default: *Swap clicks* in the options turns it round. Your hearthstone sits 
   Hearthstone is used only when you have no Hearthstone.
 - **Reagent counts** for Rune of Teleportation and Rune of Portals, with a
   warning on a destination you can't afford. They hide themselves once you have the Reagent Economy
-  perk.
+  perk. The launcher's action-bar button can show one of them too.
 - **Arcane glass look.** Slowly circulating energy, small lights orbiting the rim, glowing links with
   pulses of light running out to each destination, and an occasional shimmer across the glass.
 - **Cinematic presentation** (on by default). The game UI steps aside and your character turns to face
@@ -75,10 +79,12 @@ Options → AddOns → Portal Roulette:
   confirmation, closing the wheel as soon as a cast starts, swapping the clicks (left-click for
   the portal, right-click for the teleport), wheel scale.
 - **Animation:** all animations, idle motion, hover effects.
-- **Sound:** sounds, hover sounds, sound set (Portal Roulette or game UI sounds), volume channel.
+- **Sound:** sounds, hover sounds, city music on hover (and whether it plays with the game's
+  music off), sound set (Portal Roulette or game UI sounds), volume channel.
 - **Presentation:** hide the game UI, cinematic camera, camera orbit, cast framing (when a
   teleport or portal starts, the camera swings briefly back to frame your character).
-- **Launcher:** show or hide it, lock, minimap button, glow (blue pulse, spell alert or off), scale.
+- **Launcher:** show or hide it, lock, minimap button, glow (blue pulse, spell alert or off), rune
+  count on the action bar (off, Rune of Teleportation or Rune of Portals), scale.
 - **Group broadcast:** announce portals or teleports.
 
 ## Commands
@@ -101,6 +107,16 @@ Options → AddOns → Portal Roulette:
 - With *close the wheel as soon as a cast starts*, the wheel closes when the cast bar appears. A cast
   that fails before that (no runes left, for instance) leaves it open.
 - Runes of Teleportation and Portals can't go in the reagent bag; keep them in your bags.
+- With the rune count on the action bar, the button greys out at 0 runes, like a spell missing its
+  reagent. A click still opens the wheel.
+- The Scroll of Liminal Passage needs both of you resting at an inn or a city. Addons can't see
+  another player's resting state, so the game checks it when you travel. **Travel** targets the
+  member you picked, and leaves them targeted.
+- City music takes the place of the zone's music while you hover a destination, and the zone's
+  music comes back when you leave it. With the game's music off, it plays only if you tick *Even
+  with the game's music off*.
+- Teleport: Dalaran (Alliance) is in the game's data, but no trainer is known to teach it yet. It
+  stays dimmed until you learn it.
 
 ## Bug reports
 
@@ -122,8 +138,8 @@ LibStub, CallbackHandler-1.0, LibDataBroker-1.1, LibDBIcon-1.0.
 - Deploy to the game: `pwsh Tools/deploy.ps1` (`-Probe` also installs the measurement probe). LibGlass
   and LibShowcase come from sibling checkouts (`..\LibGlass`, `..\LibShowcase`), and so does
   ForeverProbe (`..\ForeverProbe`), the probe's host.
-- Generated art: `python Tools/make_art.py` (effects), `Tools/make_city_art.py` and
-  `Tools/make_launcher_art.py`.
+- Generated art: `python Tools/make_art.py` (effects), `Tools/make_city_art.py`,
+  `Tools/make_launcher_art.py` and `Tools/make_music_art.py` (the music note).
 - What has been measured in game is in `docs/FOREVER-PROBE.md`. Agent instructions are in
   `AGENTS.md`.
 
