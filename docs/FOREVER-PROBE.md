@@ -10,7 +10,8 @@ The probe is a module of ForeverProbe, the shared probe host (`..\ForeverProbe`,
 `docs/GUIDE.md`). Its lines go to the `/fp` console and to its saved log, never to chat.
 
 1. Deploy it with `pwsh Tools/deploy.ps1 -ProbeOnly` (or `-Probe`, with the addon). Either one
-   deploys ForeverProbe first, then the probe. `/reload` loads them, a brand-new folder included.
+   deploys ForeverProbe first, then the probe through ForeverProbe's `deploy.ps1 -Module`, which
+   checks it and stamps its TOC with the commit. `/reload` loads them, a brand-new folder included.
 2. Log in on the mage, then run `/console scriptErrors 1`.
 3. Run the commands and procedures below. A procedure (`/fp steps pr <name>`) is a small panel of
    buttons, one step at a time: it saves every outcome, and the owner types what they see in its

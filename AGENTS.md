@@ -6,10 +6,12 @@ at tag `v0.1.1-tbc` and no longer supported.
 
 Read before changing code:
 - `C:\Projects\WoW\References\Docs\PORTING-TBC-TO-FOREVER.md`: what changed from TBC, measured.
-- `C:\Projects\WoW\References\Forever\api\forever-api-1.60.1.71037.md`: the client's API (grep it; it is huge).
+- The newest `C:\Projects\WoW\References\Forever\api\forever-api-<version>.<build>.md`: the client's API
+  (the highest build there; grep it, it is huge).
 - `C:\Projects\WoW\References\Docs\EMBEDDED-LIBRARIES.md`: rules for the embedded libraries.
 - `C:\Projects\WoW\LibGlass\docs\GLASS-MATERIAL.md`: the glass material.
-- `C:\Projects\WoW\wow-ui-source`: FrameXML (build 71037).
+- `C:\Projects\WoW\wow-ui-source`: FrameXML, at the clone's current build (its `wow-ui-source` skill
+  checks it matches).
 - `docs/FOREVER-PROBE.md`: what has been measured in game for this addon.
 
 The rule is **measured beats reasoned**. Anything spell-, item- or combat-dependent is confirmed with
@@ -37,11 +39,22 @@ the dev probe (`Tools/PortalRouletteProbe`, `/fp pr`) before code relies on it.
     (`$env:FOREVERPROBE`, else `..\ForeverProbe`); locally a missing checkout is an error. It is
     private, so CI sets `FOREVERPROBE_OPTIONAL=1` and that file skips. Run the tests locally before
     every PR that touches the probe.
+  - A kit pin bump: copy the three bootstrap files from the new kit commit, change `tests\kit.pin`,
+    then `pwsh tests/kit.ps1 -Compare HEAD -Snapshot <script>` (WowTestKit README, "Comparing two
+    pins"). Every differing result line or snapshot line needs a reason the PR names.
+- New client builds (root `CLAUDE.md`): **a build with the same Interface is a diff**, checked
+  centrally; this repo gets an issue only if it uses a name the diff removed or changed. Nothing
+  records or announces the build the addon was checked on. **At an Interface bump**, the full
+  re-check: the `## Interface:` line, then re-run `/fp pr` (`docs/FOREVER-PROBE.md`) for the facts
+  that depend on client behaviour: the secure click edges, combat lockdown and secret values, mask
+  clipping, the macro count on the bar, the summon and invite paths. `tests\kit.pin`'s build moves
+  then, or when verifying a diff-flagged name needs that build's kit data.
 - Deploy: `pwsh Tools/deploy.ps1` (`-Probe` adds the dev probe, `-ProbeOnly` deploys just the probe).
   - It deploys to `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns`.
   - It copies git-tracked files only, never untracked scratch folders.
   - It deploys embedded libraries from sibling checkouts (`..\LibGlass`, `..\LibShowcase`).
-  - `-Probe` and `-ProbeOnly` deploy ForeverProbe first (`$env:FOREVERPROBE`, else `..\ForeverProbe`).
+  - `-Probe` and `-ProbeOnly` deploy ForeverProbe, then the probe, through ForeverProbe's
+    `Tools\deploy.ps1 -Module` (`$env:FOREVERPROBE`, else `..\ForeverProbe`), which checks and stamps it.
 - In game, `/reload` loads everything a deploy brings, a new addon folder, textures and TOC changes
   included (porting guide §5). A full client exit is only for a persistence test (ForeverProbe
   guide, section 7). Enable `/console scriptErrors 1`.
