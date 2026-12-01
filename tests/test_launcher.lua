@@ -123,6 +123,7 @@ check(button.spellAlert and button.spellAlert:IsShown() and not button.attention
 ns.db.actionBarPromptDismissed = true
 L:RefreshPromptVisibility()
 check(not button.attention:IsShown() and not button.attentionPulse:IsPlaying(), "dismissing hint stops attention")
+check(not button.spellAlert:IsShown(), "dismissing hint hides the yellow spell alert")
 button:GetScript("OnEnter")(button)
 check(button.attentionPulse:IsPlaying(), "hover tooltip brings back attention")
 ns.db.animationsEnabled = false

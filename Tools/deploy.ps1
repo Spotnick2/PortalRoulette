@@ -120,15 +120,28 @@ function Deploy-Addon {
 function Deploy-Probe {
     # The host first: the probe has ## Dependencies: ForeverProbe, so without
     # it the client loads no PortalRouletteProbe at all.
-    if (-not (Test-Path -LiteralPath (Join-Path $ForeverProbe "Tools\deploy.ps1"))) {
+    $fpDeploy = Join-Path $ForeverProbe "Tools\deploy.ps1"
+    if (-not (Test-Path -LiteralPath $fpDeploy)) {
         Write-Error "ForeverProbe checkout not found at $ForeverProbe (clone github.com/Spotnick2/ForeverProbe there, or set `$env:FOREVERPROBE)"
+        exit 1
+    }
+    # An older checkout's script has no -Module: it would put the argument in
+    # $args, deploy only the host and exit 0, leaving the probe missing or
+    # stale. Read its param block (parsed, never run) and stop first.
+    $tokens = $null; $parseErrors = $null
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($fpDeploy, [ref]$tokens, [ref]$parseErrors)
+    $params = @()
+    if ($ast.ParamBlock) { $params = $ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath } }
+    if ($params -notcontains "Module") {
+        Write-Error "ForeverProbe at $ForeverProbe is too old: its Tools\deploy.ps1 has no -Module (ForeverProbe#47). Update the checkout (git pull) and deploy again."
         exit 1
     }
     # ForeverProbe's deploy.ps1 -Module deploys the host, then checks the module
     # (its TOC, listed files, luac -p), copies it, stamps its TOC, lints its
-    # globals and removes files it no longer lists. A refusal copies nothing.
-    & pwsh -NoProfile -File (Join-Path $ForeverProbe "Tools\deploy.ps1") -AddOnsPath $AddOnsPath -Module (Join-Path $RepoRoot "Tools\PortalRouletteProbe")
-    if ($LASTEXITCODE -ne 0) { Write-Error "probe deploy refused; nothing was copied"; exit 1 }
+    # globals and removes files it no longer lists. Its own message says where
+    # a refusal stopped.
+    & pwsh -NoProfile -File $fpDeploy -AddOnsPath $AddOnsPath -Module (Join-Path $RepoRoot "Tools\PortalRouletteProbe")
+    if ($LASTEXITCODE -ne 0) { Write-Error "the probe deploy failed (see ForeverProbe's message above)"; exit 1 }
 }
 
 if (-not $ProbeOnly) { Deploy-Addon }
