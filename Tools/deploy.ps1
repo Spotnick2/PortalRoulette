@@ -125,6 +125,10 @@ function Deploy-Probe {
         Write-Error "ForeverProbe checkout not found at $ForeverProbe (clone github.com/Spotnick2/ForeverProbe there, or set `$env:FOREVERPROBE)"
         exit 1
     }
+    # The absolute path: .NET's ParseFile reads relative to the process's
+    # directory, not the shell's location, so a relative $env:FOREVERPROBE
+    # after a Set-Location would be misread.
+    $fpDeploy = (Resolve-Path -LiteralPath $fpDeploy).ProviderPath
     # An older checkout's script has no -Module: it would put the argument in
     # $args, deploy only the host and exit 0, leaving the probe missing or
     # stale. Read its param block (parsed, never run) and stop first.
