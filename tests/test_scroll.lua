@@ -565,6 +565,61 @@ travel:GetScript("PostClick")(travel, "LeftButton", false)
 eq(WoW.summonConfirmed, n1 + 1, "held Travel: its summon is accepted")
 settle()
 
+-- Only the cast the Travel click requested arms it (Codex, #72).
+-- A scroll from the bags already casting when Travel is pressed: its success
+-- and its summon are not Travel's.
+local n3 = WoW.summonConfirmed
+openPicker()
+WoW.fire("UNIT_SPELLCAST_SENT", "player", "x", "cast-bag", SPELL)
+clickTravel()
+WoW.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-bag", SPELL)
+WoW.summon = { summoner = "Kaleidria Kashmere" }
+showDialog("CONFIRM_SUMMON")
+WoW.fire("CONFIRM_SUMMON", 0, false)
+WoW.advance(0)
+eq(WoW.summonConfirmed, n3, "a cast already in flight when Travel was pressed isn't Travel's")
+check(dialogShown("CONFIRM_SUMMON"), "its summon is left to the popup")
+settle()
+-- A click the game refused before any cast, then a bag use moments later.
+openPicker()
+clickTravel()
+WoW.advance(S.BIND_WINDOW + 0.5)
+WoW.fire("UNIT_SPELLCAST_SENT", "player", "x", "cast-late", SPELL)
+eq(S.auth, nil, "a cast request after the click's window drops it")
+WoW.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-late", SPELL)
+WoW.summon = { summoner = "Kaleidria Kashmere" }
+showDialog("CONFIRM_SUMMON")
+WoW.fire("CONFIRM_SUMMON", 0, false)
+WoW.advance(0)
+eq(WoW.summonConfirmed, n3, "so a later bag use's summon isn't accepted")
+settle()
+-- A click-raised refusal drops it at once.
+openPicker()
+travel:GetScript("PreClick")(travel, "LeftButton", true)
+travel:GetScript("PostClick")(travel, "LeftButton", true)
+travel:GetScript("PreClick")(travel, "LeftButton", false)
+WoW.fire("UI_ERROR_MESSAGE", 50, "You can't do that yet.")
+travel:GetScript("PostClick")(travel, "LeftButton", false)
+eq(S.auth, nil, "a refusal raised by the click drops it")
+settle()
+
+-- The decision on the next frame stays cancellable (Codex, #72).
+local n4 = WoW.summonConfirmed
+refused("a second summon before the decision, same summoner, other flags", { sameFrame = function()
+    WoW.fire("CONFIRM_SUMMON", 0, true)
+end })
+eq(WoW.summonConfirmed, n4, "neither is accepted")
+refused("cancelled before the decision", { sameFrame = function() WoW.fire("CANCEL_SUMMON") end })
+refused("combat before the decision", { sameFrame = function() WoW.fire("PLAYER_REGEN_DISABLED") end })
+local n5 = WoW.summonConfirmed
+trip({ sameFrame = function() S:Authorize(KASH.guid, KASH.full) end })
+eq(WoW.summonConfirmed, n5, "a new Travel before the decision cancels it")
+check(dialogShown("CONFIRM_SUMMON"), "and leaves the popup")
+check(S.auth and not S.auth.cast, "the new Travel's authorization waits for its own cast")
+S:Revoke("test")
+settle()
+WoW.advance(1)
+
 -- The popup is closed only when that's safe from addon code (GlassPearls#171).
 local n2 = WoW.summonConfirmed
 trip({ sameFrame = function() showDialog("PARTY_INVITE") end })

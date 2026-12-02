@@ -1680,6 +1680,14 @@ local function trialDone(name)
     return t ~= nil and t.done, t and t.result or "waiting"
 end
 
+-- The measurement steps use the scroll from the bags with the alt targeted:
+-- the same target and use as Travel's macro, without arming Portal
+-- Roulette's own acceptance of Travel's summon (#63), which would take the
+-- summon these steps leave open or give to the probe's trial (Codex, #72).
+-- The last steps check the wheel's Travel itself.
+local BAG_USE = "Target your alt, then use a Scroll of Liminal Passage from your bags (not the wheel's"
+    .. " Travel, which accepts the summon itself)."
+
 Probe:Steps("scroll", {
     title = "The Scroll of Liminal Passage: summon, invite, arrival, sleeping bag (#63)",
     { text = "Get ready: your alt in your party, both of you in a city, your alt resting there, and at"
@@ -1694,8 +1702,8 @@ Probe:Steps("scroll", {
           snapshot("start")
           return full
       end },
-    { text = "From the wheel, Travel to your alt. When the game asks you to confirm the teleport, leave the"
-        .. " dialog up: the probe takes a screenshot of it.",
+    { text = BAG_USE .. " When the game asks you to confirm the teleport, leave the dialog up: the probe"
+        .. " takes a screenshot of it.",
       event = "CONFIRM_SUMMON", screenshot = "summon dialog" },
     { text = "Type the dialog's exact text in the Note box. Then accept it yourself, and press Arrived once"
         .. " you're there.",
@@ -1707,7 +1715,7 @@ Probe:Steps("scroll", {
           snapshot("before trip 2")
           return arm("confirm")
       end },
-    { text = "Travel to your alt now, and don't click the dialog.", timeout = 90,
+    { text = BAG_USE .. " Don't click the dialog.", timeout = 90,
       wait = function() return trialDone("confirm") end },
     { text = "Did you teleport without clicking anything, and did the dialog go away by itself?",
       ask = true, screenshot = "after the probe's confirm" },
@@ -1733,12 +1741,14 @@ Probe:Steps("scroll", {
     { text = "Outdoors, away from any town, use a Cozy Sleeping Bag and rest in it for a moment, then press"
         .. " Record.",
       button = "Record", run = function() snapshot("sleeping bag, outdoors") return "recorded" end },
-    { text = "Still in the bag, Travel to your alt (resting in a city). Type the game's message, if any, in"
-        .. " the Note box. Did it teleport you?", ask = true },
+    { text = "Still in the bag, with your alt resting in a city: " .. BAG_USE .. " Type the game's message,"
+        .. " if any, in the Note box. Did it teleport you?", ask = true },
     { text = "Walk into the nearest ordinary inn with the bag's aura still up, then press Record.",
       button = "Record", run = function() snapshot("inn, bag aura still up") return "recorded" end },
-    { text = "Travel to your alt again. Type the game's message, if any, in the Note box. Did it teleport"
-        .. " you?", ask = true },
+    { text = BAG_USE .. " Type the game's message, if any, in the Note box. Did it teleport you?", ask = true },
+    { text = "Now the wheel itself: with both of you resting in a city, Travel to your alt from the wheel."
+        .. " Did you teleport without clicking the dialog, and did no blank dialog stay behind?",
+      ask = true, screenshot = "after the wheel's Travel" },
     { text = "Press Stop to end the recording.",
       button = "Stop", run = function()
           snapshot("end")

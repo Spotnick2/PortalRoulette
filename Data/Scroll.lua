@@ -193,15 +193,34 @@ local function plain(fn, ...)
     return value
 end
 
+-- Seconds after the Travel click's release in which its cast request
+-- (UNIT_SPELLCAST_SENT) must come; a later one isn't the click's (Codex, #72).
+Scroll.BIND_WINDOW = 1
+
 function Scroll:Authorize(guid, full)
+    self:CancelPending("a new Travel")
     self.auth = { guid = guid, full = full, at = GetTime(), cast = false }
     trace("summon authorized for " .. tostring(full))
 end
 
+-- The click's last edge ran: its cast request must follow within BIND_WINDOW.
+function Scroll:OnTravelReleased()
+    local a = self.auth
+    if a and not a.releasedAt then a.releasedAt = GetTime() end
+end
+
+-- Drops the authorization and any decision still pending.
 function Scroll:Revoke(why)
+    self:CancelPending(why)
     if not self.auth then return end
     self.auth = nil
     trace("summon authorization dropped: " .. why)
+end
+
+function Scroll:CancelPending(why)
+    if not self.pending then return end
+    self.pending = nil
+    trace("summon decision cancelled: " .. why)
 end
 
 -- The live authorization, or nil (an expired one is dropped).
@@ -214,11 +233,38 @@ function Scroll:LiveAuth()
     return a
 end
 
--- The scroll's cast ended: a success arms the summon, a failure drops it.
-function Scroll:OnCastEnd(succeeded)
+-- The scroll's cast, followed here by its cast GUID (Codex, #72): only the
+-- request the Travel click itself made arms the summon. The first
+-- UNIT_SPELLCAST_SENT during the click or within BIND_WINDOW of its release is
+-- bound; a cast already in flight (its request came before the click), or a
+-- bag use after a click the game refused, never is.
+function Scroll:OnCastSent(castGUID)
+    local a = self:LiveAuth()
+    if not a or a.castGUID then return end
+    if a.releasedAt and GetTime() - a.releasedAt > self.BIND_WINDOW then
+        self:Revoke("no cast request from the Travel click")
+        return
+    end
+    if not API.Readable(castGUID) or castGUID == nil then
+        self:Revoke("the cast can't be identified")
+        return
+    end
+    a.castGUID = castGUID
+end
+
+function Scroll:OnCastSucceeded(castGUID)
+    local a = self:LiveAuth()
+    if a and a.castGUID and API.Readable(castGUID) and castGUID == a.castGUID then a.cast = true end
+end
+
+-- A failure drops it: the bound cast's, or any scroll cast's before one is
+-- bound (the Travel's own request, refused).
+function Scroll:OnCastFailed(castGUID)
     local a = self:LiveAuth()
     if not a then return end
-    if succeeded then a.cast = true else self:Revoke("the cast failed") end
+    if not a.castGUID or (API.Readable(castGUID) and castGUID == a.castGUID) then
+        self:Revoke("the cast failed")
+    end
 end
 
 -- Why this summon is left to the game, or nil when it's the Travel's own.
@@ -238,12 +284,25 @@ function Scroll:SummonBlocker(a, reason, skipping)
 end
 
 -- CONFIRM_SUMMON: consumes the authorization, then decides on the next frame,
--- once Blizzard's own handler has shown its popup (so closing it sticks).
+-- once Blizzard's own handler has shown its popup (so closing it sticks). The
+-- decision stays cancellable until then (Codex, #72): another CONFIRM_SUMMON
+-- (it replaces the pending summon, and the flags read were the first's),
+-- CANCEL_SUMMON, combat or a new Travel cancels it, and the popup stays.
 function Scroll:OnConfirmSummon(reason, skipping)
+    if self.pending then
+        self:CancelPending("another summon came before the decision")
+        return
+    end
     local a = self:LiveAuth()
     if not a then return end
     self.auth = nil
-    C_Timer.After(0, function() Scroll:TryConfirm(a, reason, skipping) end)
+    local p = { a = a, reason = reason, skipping = skipping }
+    self.pending = p
+    C_Timer.After(0, function()
+        if Scroll.pending ~= p then return end
+        Scroll.pending = nil
+        Scroll:TryConfirm(a, reason, skipping)
+    end)
 end
 
 -- Closes the leftover popup as Blizzard does on CANCEL_SUMMON, only when it is
@@ -289,6 +348,21 @@ end
 function Scroll:Initialize()
     local Events = ns.Events
     Events:Register("CONFIRM_SUMMON", function(_, reason, skipping) Scroll:OnConfirmSummon(reason, skipping) end)
+    Events:Register("CANCEL_SUMMON", function() Scroll:CancelPending("the summon was cancelled") end)
+    local function scrollCast(spellID)
+        return API.Readable(spellID) and spellID == Scroll.SPELL
+    end
+    Events:Register("UNIT_SPELLCAST_SENT", function(_, unit, _, castGUID, spellID)
+        if unit == "player" and scrollCast(spellID) then Scroll:OnCastSent(castGUID) end
+    end)
+    Events:Register("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, castGUID, spellID)
+        if unit == "player" and scrollCast(spellID) then Scroll:OnCastSucceeded(castGUID) end
+    end)
+    for _, event in ipairs({ "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED" }) do
+        Events:Register(event, function(_, unit, castGUID, spellID)
+            if unit == "player" and scrollCast(spellID) then Scroll:OnCastFailed(castGUID) end
+        end)
+    end
     Events:Register("PLAYER_REGEN_DISABLED", function() Scroll:Revoke("combat") end)
     Events:Register("GROUP_ROSTER_UPDATE", function()
         local a = Scroll.auth

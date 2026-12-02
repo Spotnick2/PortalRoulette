@@ -935,9 +935,12 @@ function Roulette:OnTravelClick()
         return
     end
     if self.clickError then
+        -- Refused before any cast: no summon follows this click (Codex, #72).
+        ns.Scroll:Revoke("the game refused the click")
         self:ShowScrollRefusal(self.clickError)
     end
     self.clickError = nil
+    ns.Scroll:OnTravelReleased()
     -- Still waiting for the game's answer (no refusal, no cast yet): from
     -- now on, for TRAVEL_WAIT.
     self:StartTravelTimeout()
@@ -1079,7 +1082,6 @@ end
 
 function Roulette:OnCastEnd(info, succeeded)
     if info.id == "scroll" then
-        ns.Scroll:OnCastEnd(succeeded)
         if succeeded then self:OnScrollCastAccepted() else self:OnScrollCastEvent(true) end
     end
     if succeeded and self.open and info.mode ~= "utility" then
