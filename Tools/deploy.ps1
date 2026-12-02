@@ -105,7 +105,11 @@ function Deploy-ExternalLibrary {
         if ($LASTEXITCODE -ne 0) { throw "$Name : git archive of $tag failed (a file missing at the tag?)" }
         $extracted = Join-Path $stage "files"
         New-Item -ItemType Directory $extracted | Out-Null
-        tar -xf $tar -C $extracted
+        # Windows' own bsdtar: from Git Bash, PATH finds GNU tar first, which
+        # reads "C:\..." as a remote host and fails.
+        $tarExe = Join-Path $env:SystemRoot "System32\tar.exe"
+        if (-not (Test-Path -LiteralPath $tarExe)) { $tarExe = "tar" }
+        & $tarExe -xf $tar -C $extracted
         if ($LASTEXITCODE -ne 0) { throw "$Name : extracting $tag failed" }
         foreach ($f in $Files) {
             if (-not (Test-Path -LiteralPath (Join-Path $extracted $f))) { throw "$Name is missing $f at $tag" }
