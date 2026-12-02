@@ -34,6 +34,7 @@ Net.NEEDS_MINOR = NEEDS_MINOR
 Net.ASK_WINDOW = 60     -- seconds from Ask in which the host's invite is taken
 Net.ARRIVE_RANGE = 40   -- yards from the host that count as arrived
 Net.ARRIVE_WAIT = 150   -- seconds after the host's summon to watch for arrival
+Net.JOIN_WAIT = 15      -- seconds after accepting the invite for the host to show in the roster
 
 local function trace(text)
     if ns.Roulette and ns.Roulette.Trace then ns.Roulette:Trace("network: " .. text) end
@@ -164,7 +165,41 @@ function Net:Ask(host, r)
     }
     trace("asked " .. tostring(host.full))
     self:Changed("trip")
+    self:WatchWaits()
     return true
+end
+
+-- Every wait ends (Codex, #74): asking or a yes past our invite window, or a
+-- join that never shows in the roster, becomes "timedout": the host is told
+-- we aren't coming, and the picker offers Ask again. r9 times out an
+-- unanswered ask itself (30 s, "noanswer") but retires a yes silently.
+function Net:WatchWaits()
+    if self.waiting then return end
+    self.waiting = true
+    local function tick()
+        local t = Net.trip
+        local expired
+        if t and (t.state == "asking" or t.state == "yes") then
+            expired = GetTime() - t.at > Net.ASK_WINDOW
+        elseif t and t.state == "joining" then
+            expired = GetTime() - (t.joinAt or t.at) > Net.JOIN_WAIT
+        else
+            Net.waiting = false
+            return
+        end
+        if expired then
+            Net.waiting = false
+            local lib = Net:Lib()
+            if lib then pcall(lib.Cancel, lib, t.full) end
+            t.why = t.state == "joining" and "nojoin" or "noinvite"
+            t.state = "timedout"
+            trace("timed out waiting on " .. tostring(t.name) .. " (" .. t.why .. ")")
+            Net:Changed("trip")
+            return
+        end
+        C_Timer.After(1, tick)
+    end
+    C_Timer.After(1, tick)
 end
 
 -- A trip the host still expects us on: they're told when it's dropped. After
@@ -240,13 +275,15 @@ function Net:OnInvite(name, isTank, isHealer, isDamage, _, _, _, inviterGUID, qu
         trace("AcceptGroup failed")
         return
     end
-    t.state, t.guid, t.invitePending = "joining", inviterGUID, nil
+    t.state, t.guid, t.invitePending, t.joinAt = "joining", inviterGUID, nil, GetTime()
     trace("accepted " .. tostring(t.name) .. "'s invite")
     self:Changed("trip")
 end
 
 -- The accepted inviter must be in the party (by GUID) before the host is
--- chosen for Travel. A host who removed us ends the trip as "left".
+-- chosen for Travel. Once the host is gone from the party, nothing of the
+-- trip's is left to leave (Codex, #74): before arriving it ends as "left"
+-- (shown, with Ask again), after arriving it simply ends.
 function Net:OnRoster()
     local t = self.trip
     if not t or not t.guid then return end
@@ -258,7 +295,17 @@ function Net:OnRoster()
     elseif (t.state == "joined" or t.state == "summoned") and not inParty then
         t.state = "left"
         self:Changed("trip")
+    elseif t.state == "arrived" and not inParty then
+        self.trip = nil
+        self:Changed("trip")
     end
+end
+
+-- Whether the trip's host is in the party now: Leave group is offered, and
+-- acts, only then.
+function Net:HostInParty()
+    local t = self.trip
+    return t ~= nil and t.guid ~= nil and ns.Scroll:UnitOf(t.guid) ~= nil
 end
 
 ------------------------------------------------------------
@@ -266,16 +313,33 @@ end
 ------------------------------------------------------------
 
 -- A summon from the host (by name, the summoner's full name) starts the watch
--- for arrival: the player standing near the host, same map, within
--- ARRIVE_WAIT. Then Arrived is told once. An inconclusive trip never is.
+-- for arrival. Arrived needs evidence the transfer happened (Codex, #74):
+-- a loading screen after that summon (measured: every accepted summon, even
+-- within one city, loads), then the player standing near the host, same map,
+-- within ARRIVE_WAIT. A summon declined or left to lapse (CANCEL_SUMMON)
+-- ends the watch. An inconclusive trip is never reported.
 function Net:OnSummon()
     local t = self.trip
     if not t or not t.guid or (t.state ~= "joined" and t.state ~= "summoned") then return end
     local summonInfo = rawget(_G, "C_SummonInfo") or {}
     local summoner = plain(summonInfo.GetSummonConfirmSummoner)
     if Net.Short(summoner) ~= t.name then return end
-    t.state, t.summonAt = "summoned", GetTime()
+    t.state, t.summonAt, t.loaded = "summoned", GetTime(), false
     self:WatchArrival()
+end
+
+function Net:OnLoaded()
+    local t = self.trip
+    if t and t.state == "summoned" then t.loaded = true end
+end
+
+function Net:OnSummonCancelled()
+    local t = self.trip
+    if t and t.state == "summoned" and not t.loaded then
+        t.state = "joined"
+        trace("the summon from " .. tostring(t.name) .. " was cancelled")
+        self:Changed("trip")
+    end
 end
 
 function Net:NearHost()
@@ -302,7 +366,7 @@ function Net:WatchArrival()
             Net.watching = false
             return
         end
-        if Net:NearHost() then
+        if t.loaded and Net:NearHost() then
             Net.watching = false
             t.state = "arrived"
             local lib = Net:Lib()
@@ -316,11 +380,12 @@ function Net:WatchArrival()
     C_Timer.After(1, tick)
 end
 
--- Leave the group the trip made (or any group): the player's own click.
--- Re-checks the group first, since the host may have removed us already.
+-- Leave the group the trip made: the player's own click. Only while the
+-- trip's host is in the party, checked again now (Codex, #74): the host may
+-- have removed us, and another party since must never be left by it.
 function Net:LeaveGroup()
     if InCombatLockdown() then return false end
-    if plain(IsInGroup) == true and C_PartyInfo and C_PartyInfo.LeaveParty then
+    if self:HostInParty() and C_PartyInfo and C_PartyInfo.LeaveParty then
         pcall(C_PartyInfo.LeaveParty)
     end
     if self.trip then
@@ -335,4 +400,6 @@ function Net:Initialize()
     Events:Register("PARTY_INVITE_REQUEST", function(_, ...) Net:OnInvite(...) end)
     Events:Register("GROUP_ROSTER_UPDATE", function() Net:OnRoster() end)
     Events:Register("CONFIRM_SUMMON", function() Net:OnSummon() end)
+    Events:Register("CANCEL_SUMMON", function() Net:OnSummonCancelled() end)
+    Events:Register("LOADING_SCREEN_DISABLED", function() Net:OnLoaded() end)
 end

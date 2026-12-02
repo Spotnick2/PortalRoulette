@@ -13,8 +13,9 @@
     Tools\deploy.ps1, and only once the TOC loads them:
       - LibGlass-1.0     ($env:LIBGLASS or -LibGlass, else ..\LibGlass)
       - LibShowcase-1.0  ($env:LIBSHOWCASE or -LibShowcase, else ..\LibShowcase)
-    A third-party library has no deploy script: its shipped files are copied
-    from a sibling checkout that must be at the tag .pkgmeta pins:
+    A third-party library has no deploy script: its shipped files are taken
+    from the tag .pkgmeta pins, in a sibling checkout (git archive, never the
+    working tree):
       - LibSharedScrollsNetwork-3.0  ($env:LIBSHAREDSCROLLS, else
         ..\LibSharedScrollsNetwork; github.com/exeDavid/LibSharedScrollsNetwork)
 
@@ -78,8 +79,9 @@ function Deploy-Library {
 }
 
 # A third-party library: the files the package ships (as .pkgmeta's ignore
-# list leaves them), copied from a checkout at the pinned tag. The folder is
-# replaced whole, so nothing stale stays.
+# list leaves them), taken from the pinned tag itself (git archive), never
+# the working tree, and all checked in a staging folder before the deployed
+# copy is replaced whole (Codex, #74). Nothing stale stays.
 function Deploy-ExternalLibrary {
     param([string]$Name, [string]$EnvValue, [string]$Folder, [string[]]$Files)
     $toc = Get-Content (Join-Path $RepoRoot "$AddonName.toc") -Raw
@@ -92,21 +94,30 @@ function Deploy-ExternalLibrary {
     $m = [regex]::Match($pkg, "Libs/" + [regex]::Escape($Name) + ":\s*\r?\n\s*url: [^\r\n]+\r?\n\s*tag: (\S+)")
     if (-not $m.Success) { throw "no tag pin for $Name in .pkgmeta" }
     $tag = $m.Groups[1].Value
-    $head = git -C $root rev-parse HEAD
-    $pinned = git -C $root rev-parse "$tag^{commit}" 2>$null
-    if ($LASTEXITCODE -ne 0 -or $head -ne $pinned) {
-        throw "$Name checkout at $root is not at the pinned tag $tag (git -C $root checkout $tag)"
+    git -C $root rev-parse --verify --quiet "$tag^{commit}" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "$Name checkout at $root has no tag $tag (git -C $root fetch --tags)" }
+    $stage = Join-Path ([IO.Path]::GetTempPath()) ("portalroulette-" + [guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory $stage | Out-Null
+    try {
+        $tar = Join-Path $stage "pinned.tar"
+        $paths = @($Files | ForEach-Object { $_ -replace '\\', '/' })
+        git -C $root archive --format=tar -o $tar $tag -- @paths
+        if ($LASTEXITCODE -ne 0) { throw "$Name : git archive of $tag failed (a file missing at the tag?)" }
+        $extracted = Join-Path $stage "files"
+        New-Item -ItemType Directory $extracted | Out-Null
+        tar -xf $tar -C $extracted
+        if ($LASTEXITCODE -ne 0) { throw "$Name : extracting $tag failed" }
+        foreach ($f in $Files) {
+            if (-not (Test-Path -LiteralPath (Join-Path $extracted $f))) { throw "$Name is missing $f at $tag" }
+        }
+        $dest = Join-Path $AddOnsPath "$AddonName\Libs\$Name"
+        if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
+        New-Item -ItemType Directory -Force $dest | Out-Null
+        Copy-Item -Path (Join-Path $extracted "*") -Destination $dest -Recurse -Force
+    } finally {
+        Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
     }
-    $dest = Join-Path $AddOnsPath "$AddonName\Libs\$Name"
-    if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
-    foreach ($f in $Files) {
-        $src = Join-Path $root $f
-        if (-not (Test-Path -LiteralPath $src)) { throw "$Name is missing $f at $tag" }
-        $target = Join-Path $dest $f
-        New-Item -ItemType Directory -Force (Split-Path -Parent $target) | Out-Null
-        Copy-Item -LiteralPath $src -Destination $target -Force
-    }
-    Write-Host "Deploying $Name $tag -> $dest ($($Files.Count) files)" -ForegroundColor Cyan
+    Write-Host "Deploying $Name $tag -> $dest ($($Files.Count) files, from the tag)" -ForegroundColor Cyan
 }
 
 function Deploy-Addon {

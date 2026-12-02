@@ -839,6 +839,8 @@ local CONNECTION_TEXT = {
 function Panels.UpdateHostPicker(p, r, f)
     p.title:SetText("Find a host")
     p.switch.label:SetText("Party")
+    -- The rows' hover repaints read p.selected: the view's own (Codex, #74).
+    p.selected = f.selected
     local hosts = f.hosts or {}
     local maxOffset = math.max(0, #hosts - PICK_ROWS)
     p.offset = math.min(p.offset or 0, maxOffset)

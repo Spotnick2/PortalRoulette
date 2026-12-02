@@ -155,29 +155,80 @@ eq(R.scrollSelected, HOST_GUID, "with the host chosen")
 eq(called("Release"), 1, "the Find view's hold is released")
 check(travel:IsShown() and travel:GetAttribute("type1") == "macro", "Travel is armed for the host")
 
--- Arrival: a summon from the host, then standing near them.
-WoW.positions.player = { 100, 100, 1454 }
+-- Arrival needs the transfer (Codex, #74): already near the host when the
+-- summon prompt opens, a declined summon is never an arrival.
+WoW.positions.player = { 1990, 2010, 1454 }
 WoW.positions.party1 = { 2000, 2000, 1454 }
 WoW.summon = { summoner = "Kaleidria Kashmere" }
 WoW.fire("CONFIRM_SUMMON", 0, false)
 eq(Net.trip.state, "summoned", "the host's summon starts the arrival watch")
 WoW.advance(1.1)
-eq(called("Arrived"), 0, "far from the host: not arrived")
+eq(called("Arrived"), 0, "near, but no transfer yet: not arrived")
+WoW.fire("CANCEL_SUMMON")
+eq(Net.trip.state, "joined", "a declined summon ends the watch")
+WoW.advance(2)
+eq(called("Arrived"), 0, "and nothing is told")
+-- The summon again, accepted: the loading screen, then standing near.
+WoW.positions.player = { 100, 100, 1454 }
+WoW.fire("CONFIRM_SUMMON", 0, false)
+WoW.fire("LOADING_SCREEN_ENABLED")
+WoW.fire("LOADING_SCREEN_DISABLED")
+WoW.advance(1.1)
+eq(called("Arrived"), 0, "far from the host after loading: not arrived")
 WoW.positions.player = { 1990, 2010, 1454 }
 WoW.advance(1.1)
-eq(called("Arrived Kaleidria Kashmere"), 1, "near the host: Arrived, once")
+eq(called("Arrived Kaleidria Kashmere"), 1, "loaded and near the host: Arrived, once")
 eq(Net.trip.state, "arrived", "arrived")
 WoW.advance(5)
 eq(called("Arrived"), 1, "only once")
 WoW.summon = nil
 
--- Leave group: the player's click.
+-- Leave group: the player's click, only while the host is in the party.
 click(picker.switch)
 eq(picker.view, "find", "back to the Find view")
 eq(picker.travelLook.label:GetText(), "Leave group", "Leave group after arriving")
+check(picker.action:IsMouseEnabled(), "live while the host is in the party")
 click(picker.action)
 eq(WoW.leftParty, 1, "it leaves the party")
 eq(Net.trip, nil, "the trip is over")
+-- A host gone after arriving ends the trip; a later party is never left by
+-- it (Codex, #74).
+Net.trip = { name = "Kaleidria Kashmere", full = "Kaleidria Kashmere", state = "arrived", guid = HOST_GUID, at = WoW.now }
+WoW.inGroup, WoW.party = true, { { guid = "Player-6796-0000BBBB", name = "Other", class = "MAGE" } }
+WoW.fire("GROUP_ROSTER_UPDATE")
+eq(Net.trip, nil, "the host gone after arriving: the trip ends")
+Net.trip = { name = "Kaleidria Kashmere", full = "Kaleidria Kashmere", state = "joined", guid = HOST_GUID, at = WoW.now }
+Net:LeaveGroup()
+eq(WoW.leftParty, 1, "Leave group never leaves a party without the trip's host")
+Net.trip = nil
+WoW.inGroup, WoW.party = false, {}
+
+-- Every wait ends (Codex, #74). A yes with no invite: timed out at our
+-- window's end, the host told, Ask offered again.
+R:RefreshScroll()
+click(picker.rows[1])
+click(picker.action)
+fire("Answered", "Kaleidria Kashmere", true)
+eq(Net.trip.state, "yes", "a yes")
+local cancels = called("Cancel")
+WoW.advance(Net.ASK_WINDOW + 2)
+eq(Net.trip.state, "timedout", "no invite by the window's end: timed out")
+eq(called("Cancel"), cancels + 1, "the host is told")
+eq(picker.hint:GetText(), "Kaleidria Kashmere's invite didn't come", "said so")
+eq(picker.travelLook.label:GetText(), "Ask Kaleidria Kashmere", "Ask again")
+-- A join that never shows in the roster.
+click(picker.action)
+invite("Kaleidria Kashmere", HOST_GUID)
+eq(Net.trip.state, "joining", "joining")
+WoW.advance(Net.JOIN_WAIT + 2)
+eq(Net.trip.state, "timedout", "not in the roster in time: timed out")
+eq(picker.hint:GetText(), "Couldn't join Kaleidria Kashmere's party", "said so")
+Net.trip = nil
+-- The chosen host keeps its check when the pointer leaves its row.
+click(picker.rows[1])
+picker.rows[1]:GetScript("OnEnter")(picker.rows[1])
+picker.rows[1]:GetScript("OnLeave")(picker.rows[1])
+check(picker.rows[1].check:IsShown(), "the host stays checked after a hover")
 
 -- Our window closes 60 s after Ask: a late invite is left.
 WoW.inGroup, WoW.party = false, {}

@@ -18,8 +18,9 @@ picker's view is in `UI/Wheel/Panels.lua` and `UI/Wheel/Roulette.lua`.
 - It's a `.pkgmeta` external at `r9`. The package ships `lib.xml`, `LibSharedScrollsNetwork-3.0.lua`,
   its `LibStub\LibStub.lua` and `LICENSE`. Its `AGENTS.md`, `README.md` and TOC are ignored.
 - The TOC loads it after the other libraries, and `.gitignore` keeps it out of the repo.
-- `Tools/deploy.ps1` copies it from a sibling checkout (`..\LibSharedScrollsNetwork`, or
-  `$env:LIBSHAREDSCROLLS`) that must be at the pinned tag.
+- `Tools/deploy.ps1` takes the pinned tag's files from a sibling checkout
+  (`..\LibSharedScrollsNetwork`, or `$env:LIBSHAREDSCROLLS`) with `git archive`, never from the
+  working tree, and checks them in a staging folder before replacing the deployed copy.
 - CI fetches it at the pin, lists it in the exact-zip allowlist, and checks that the packaged copy
   is the pinned commit.
 - LibStub loads the newest copy any addon carries, and that copy takes over the older one's list

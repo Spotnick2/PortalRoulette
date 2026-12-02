@@ -53,8 +53,8 @@ the dev probe (`Tools/PortalRouletteProbe`, `/fp pr`) before code relies on it.
   - It deploys to `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns`.
   - It copies git-tracked files only, never untracked scratch folders.
   - It deploys embedded libraries from sibling checkouts (`..\LibGlass`, `..\LibShowcase`, and
-    `..\LibSharedScrollsNetwork`, a clone of github.com/exeDavid/LibSharedScrollsNetwork that must
-    be at the `.pkgmeta` tag).
+    `..\LibSharedScrollsNetwork`, a clone of github.com/exeDavid/LibSharedScrollsNetwork, from
+    which the `.pkgmeta` tag's files are taken with `git archive`).
   - `-Probe` and `-ProbeOnly` deploy ForeverProbe, then the probe, through ForeverProbe's
     `Tools\deploy.ps1 -Module` (`$env:FOREVERPROBE`, else `..\ForeverProbe`), which checks and stamps it.
 - In game, `/reload` loads everything a deploy brings, a new addon folder, textures and TOC changes

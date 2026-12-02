@@ -966,18 +966,19 @@ function Roulette:FindState(query)
     elseif state == "joining" then
         f.hint = "Joining " .. t.name .. "'s party…"
         f.actionLabel, f.actionLive = "Cancel", true
-    elseif state == "joined" or state == "summoned" then
-        f.hint = t.name .. " is in your party: Travel from the Party view"
-        f.actionLabel, f.actionLive = "Leave group", true
-    elseif state == "arrived" then
-        f.hint = "You arrived at " .. t.name .. "'s"
-        f.actionLabel, f.actionLive = "Leave group", true
-    elseif state == "left" then
-        f.hint, f.warn = t.name .. " removed you from the party", true
-        f.actionLabel, f.actionLive = "Leave group", true
+    elseif state == "joined" or state == "summoned" or state == "arrived" then
+        f.hint = state == "arrived" and ("You arrived at " .. t.name .. "'s")
+            or (t.name .. " is in your party: Travel from the Party view")
+        -- Only while the trip's host is in the party (Codex, #74).
+        f.actionLabel, f.actionLive = "Leave group", Net:HostInParty()
     else
         if state == "no" then
             f.hint, f.warn = t.name .. " " .. (NO_TEXT[t.why] or "said no"), true
+        elseif state == "left" then
+            f.hint, f.warn = t.name .. " removed you from the party", true
+        elseif state == "timedout" then
+            f.hint, f.warn = t.why == "nojoin" and ("Couldn't join " .. t.name .. "'s party")
+                or (t.name .. "'s invite didn't come"), true
         elseif blocker and blocker ~= "asking" and blocker ~= "preview" then
             f.hint = BLOCKED_TEXT[blocker]
         end
@@ -998,7 +999,7 @@ function Roulette:OnHostAction()
     local state = t and t.state
     if state == "asking" or state == "yes" or state == "joining" then
         Net:Cancel()
-    elseif state == "joined" or state == "summoned" or state == "arrived" or state == "left" then
+    elseif state == "joined" or state == "summoned" or state == "arrived" then
         Net:LeaveGroup()
     else
         for _, h in ipairs(f.hosts) do
