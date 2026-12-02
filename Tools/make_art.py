@@ -14,6 +14,7 @@ Media/Glass/:
   Spark_64.tga      a soft round spark for the energy running along links
   Glow_128.tga      a soft radial glow (hover halo behind beads)
   MuteSlash_64.tga  the music button's mute bar, tinted red in game (#57)
+  Lock_64.tga / Unlock_64.tga  the header's lock button, closed and open (#67)
 Requires Pillow and numpy.
 """
 
@@ -277,7 +278,42 @@ def mute_slash(size=64):
     return np.asarray(img, dtype=np.float32) / 255.0
 
 
+def padlock(locked=True, size=64):
+    """The header's lock button (#67): a padlock, closed or open, tinted in game
+    like the gear. A body with a keyhole cut out, and a shackle. Open, the
+    shackle is lifted and its right leg stops short of the body.
+    Supersampled for a clean edge."""
+    ss = 4
+    s = size * ss
+    img = Image.new("L", (s, s), 0)
+    d = ImageDraw.Draw(img)
+    # The shackle: a half-ring and two legs, its stroke `w` wide.
+    w = 0.095 * s
+    cx, r = 0.5 * s, 0.165 * s
+    top = (0.335 if locked else 0.255) * s    # the centre of the half-ring
+    body_top = 0.47 * s
+    d.arc([cx - r - w / 2, top - r - w / 2, cx + r + w / 2, top + r + w / 2],
+          180, 360, fill=255, width=int(w))
+    left, right = cx - r, cx + r
+    d.rectangle([left - w / 2, top, left + w / 2, body_top + w], fill=255)
+    right_end = body_top + w if locked else top + 0.075 * s
+    d.rectangle([right - w / 2, top, right + w / 2, right_end], fill=255)
+    if not locked:  # a rounded end on the short leg
+        d.ellipse([right - w / 2, right_end - w / 2, right + w / 2, right_end + w / 2], fill=255)
+    # The body, then the keyhole cut out of it.
+    d.rounded_rectangle([0.2 * s, body_top, 0.8 * s, 0.89 * s], radius=int(0.085 * s), fill=255)
+    kr = 0.062 * s
+    ky = 0.64 * s
+    d.ellipse([cx - kr, ky - kr, cx + kr, ky + kr], fill=0)
+    d.polygon([(cx - 0.035 * s, ky), (cx + 0.035 * s, ky), (cx + 0.05 * s, 0.78 * s),
+               (cx - 0.05 * s, 0.78 * s)], fill=0)
+    img = img.resize((size, size), Image.Resampling.LANCZOS)
+    return np.asarray(img, dtype=np.float32) / 255.0
+
+
 def main():
+    save_tga(padlock(True), "Lock_64.tga")
+    save_tga(padlock(False), "Unlock_64.tga")
     save_tga(mute_slash(), "MuteSlash_64.tga")
     save_tga(rune_band(), "RuneBand_512.tga")
     save_tga(radial(128, 1.6), "Glow_128.tga")

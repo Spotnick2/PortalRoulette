@@ -394,4 +394,117 @@ ns.db.closeOnCastStart = false
 R:Close()
 R:FinishClose()
 
+-- Moving the wheel (#67, #68): locked by default; unlocked, dragging the
+-- title moves the root (movable, with the secure buttons), never the stage
+-- (not movable: the client raised "Frame is not movable", #68).
+local header = R.header
+local function drag(script) header:GetScript(script)(header, "LeftButton") end
+local function dropAt(x, y)
+    R.root:ClearAllPoints()
+    R.root:SetPoint("CENTER", UIParent, "CENTER", x, y)
+end
+H.slash("PORTALROULETTE", "")
+check(R.open, "move: the wheel is open")
+eq(ns.db.lockWheel, true, "move: locked by default")
+check(header.lock and header.lock:IsShown(), "move: the header has the lock button")
+local _, lockRel = header.lock:GetPoint(1)
+eq(lockRel, header, "move: the lock sits right of the title")
+eq(header.lock.icon:GetTexture(), ns.Media.LOCK, "move: a closed padlock")
+drag("OnDragStart")
+check(not R.root._moving and not R.stage._moving, "move: locked, a drag moves nothing")
+drag("OnDragStop")
+-- Unlock with the button: the padlock opens, the options follow.
+header.lock:GetScript("OnClick")(header.lock)
+eq(ns.db.lockWheel, false, "move: the button unlocks")
+eq(header.lock.icon:GetTexture(), ns.Media.UNLOCK, "move: an open padlock")
+drag("OnDragStart")
+check(R.root._moving, "move: unlocked, the drag moves the root")
+check(not R.stage._moving, "move: never the stage")
+dropAt(120.4, -33.6)
+drag("OnDragStop")
+check(not R.root._moving, "move: the drop ends it")
+eq(ns.db.roulette.x, 120, "move: the drop is saved (x)")
+eq(ns.db.roulette.y, -34, "move: the drop is saved (y)")
+-- A drag cut by combat ends at combat entry, before lockdown, and is saved.
+WoW.blocked = {}
+drag("OnDragStart")
+dropAt(-50, 10)
+WoW.enterCombat()
+check(not R.root._moving, "move: combat entry ends the drag")
+eq(ns.db.roulette.x, -50, "move: and keeps where it was")
+eq(#WoW.blocked, 0, "move: nothing protected was blocked: " .. table.concat(WoW.blocked, ", "))
+drag("OnDragStart")
+check(not R.root._moving, "move: no drag starts in combat")
+WoW.leaveCombat()
+-- Closing ends a drag too; a reset wins over one in progress.
+H.slash("PORTALROULETTE", "")
+drag("OnDragStart")
+dropAt(30, 40)
+R:Close()
+check(not R.root._moving, "move: closing ends the drag")
+eq(ns.db.roulette.x, 30, "move: and saves where it was")
+-- The header stays live during the close fade: no new drag then (Codex, #69).
+check(R.root:IsShown(), "move: the close fade is still running")
+drag("OnDragStart")
+check(not R.root._moving, "move: no drag starts during the close fade")
+R:FinishClose()
+-- Esc / Alt+Z through LibShowcase (OnForcedExit) ends and saves it too.
+H.slash("PORTALROULETTE", "")
+drag("OnDragStart")
+dropAt(-80, 25)
+R:OnForcedExit("escape")
+check(not R.root._moving, "move: a forced exit ends the drag")
+eq(ns.db.roulette.x, -80, "move: and saves where it was (x)")
+eq(ns.db.roulette.y, 25, "move: and (y)")
+check(not R.root:IsShown(), "move: the wheel is hidden")
+H.slash("PORTALROULETTE", "")
+drag("OnDragStart")
+ns.DB:ResetPositions()
+R:ApplyPosition()
+check(not R.root._moving, "move: a reset ends the drag")
+eq(select(4, R.root:GetPoint(1)), ns.Constants.DEFAULTS.roulette.x or 0, "move: and the reset position holds")
+-- Lock again with the button: a drag in progress ends, and nothing moves.
+drag("OnDragStart")
+header.lock:GetScript("OnClick")(header.lock)
+eq(ns.db.lockWheel, true, "move: the button locks")
+check(not R.root._moving, "move: locking ends the drag")
+drag("OnDragStart")
+check(not R.root._moving, "move: locked again, nothing moves")
+-- The options' toggle follows the same path.
+ns.db.lockWheel = false
+R:SetLocked(false)
+eq(header.lock.icon:GetTexture(), ns.Media.UNLOCK, "move: SetLocked(false) opens the padlock")
+R:SetLocked(true)
+R:Close()
+R:FinishClose()
+
+-- The options: "Lock the wheel", with "Reset position" on its row only while
+-- unlocked; it puts the wheel alone back in the middle (#67).
+PortalRouletteOptions:Show()
+local lockBox
+for _, f in ipairs(WoW.frames) do
+    if f._type == "CheckButton" and f.label and f.label:GetText() == "Lock the wheel" then lockBox = f end
+end
+local resetWheel = ns.Options.resetWheel
+check(lockBox and lockBox:GetChecked(), "options: \"Lock the wheel\", ticked by default")
+check(resetWheel and not resetWheel:IsShown(), "options: no Reset position while locked")
+check(lockBox and lockBox.label:GetStringWidth() + 28 + 12 + resetWheel:GetWidth() <= 300,
+    "options: the lock and its reset fit the left column")
+lockBox:SetChecked(false)
+lockBox:GetScript("OnClick")(lockBox)
+eq(ns.db.lockWheel, false, "options: unticking unlocks")
+eq(header.lock.icon:GetTexture(), ns.Media.UNLOCK, "options: the header's padlock follows")
+check(resetWheel:IsShown(), "options: Reset position shows while unlocked")
+ns.db.launcher.x, ns.db.roulette.x, ns.db.roulette.y = 77, 150, -60
+R:ApplyPosition()
+resetWheel:GetScript("OnClick")(resetWheel)
+eq(ns.db.roulette.x, ns.Constants.DEFAULTS.roulette.x, "options: Reset position puts the wheel back (x)")
+eq(ns.db.roulette.y, ns.Constants.DEFAULTS.roulette.y, "options: and (y)")
+eq(select(4, R.root:GetPoint(1)), ns.Constants.DEFAULTS.roulette.x, "options: the root is there now")
+eq(ns.db.launcher.x, 77, "options: the launcher keeps its place")
+header.lock:GetScript("OnClick")(header.lock)
+eq(ns.db.lockWheel, true, "options: the padlock locks again")
+check(lockBox:GetChecked() and not resetWheel:IsShown(), "options: the box ticks and the reset hides")
+PortalRouletteOptions:Hide()
+
 done("test_wheel")

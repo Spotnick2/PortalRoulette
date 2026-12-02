@@ -15,8 +15,9 @@
       - LibShowcase-1.0  ($env:LIBSHOWCASE or -LibShowcase, else ..\LibShowcase)
 
     PortalRouletteProbe is a ForeverProbe module, so -Probe and -ProbeOnly
-    deploy the ForeverProbe checkout first ($env:FOREVERPROBE, else
-    ..\ForeverProbe) through its own Tools\deploy.ps1, and stop if it refuses.
+    deploy it through the ForeverProbe checkout's Tools\deploy.ps1 -Module
+    ($env:FOREVERPROBE, else ..\ForeverProbe): the host first, then the probe,
+    checked and stamped with the commit. It stops if that refuses.
 
     Usage:
         pwsh Tools/deploy.ps1                 # addon only
@@ -119,21 +120,32 @@ function Deploy-Addon {
 function Deploy-Probe {
     # The host first: the probe has ## Dependencies: ForeverProbe, so without
     # it the client loads no PortalRouletteProbe at all.
-    if (-not (Test-Path -LiteralPath (Join-Path $ForeverProbe "Tools\deploy.ps1"))) {
+    $fpDeploy = Join-Path $ForeverProbe "Tools\deploy.ps1"
+    if (-not (Test-Path -LiteralPath $fpDeploy)) {
         Write-Error "ForeverProbe checkout not found at $ForeverProbe (clone github.com/Spotnick2/ForeverProbe there, or set `$env:FOREVERPROBE)"
         exit 1
     }
-    & pwsh -NoProfile -File (Join-Path $ForeverProbe "Tools\deploy.ps1") -AddOnsPath $AddOnsPath
-    if ($LASTEXITCODE -ne 0) { Write-Error "ForeverProbe deploy refused; PortalRouletteProbe was not touched"; exit 1 }
-    $src = Join-Path $RepoRoot "Tools\PortalRouletteProbe"
-    $dest = Join-Path $AddOnsPath "PortalRouletteProbe"
-    Write-Host "Deploying PortalRouletteProbe -> $dest" -ForegroundColor Cyan
-    New-Item -ItemType Directory -Force $dest | Out-Null
-    # The TOC and Lua only.
-    Get-ChildItem -LiteralPath $src -File | Where-Object { $_.Extension -in ".toc", ".lua" } | ForEach-Object {
-        Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $dest $_.Name) -Force
-        Write-Host "  $($_.Name)"
+    # The absolute path: .NET's ParseFile reads relative to the process's
+    # directory, not the shell's location, so a relative $env:FOREVERPROBE
+    # after a Set-Location would be misread.
+    $fpDeploy = (Resolve-Path -LiteralPath $fpDeploy).ProviderPath
+    # An older checkout's script has no -Module: it would put the argument in
+    # $args, deploy only the host and exit 0, leaving the probe missing or
+    # stale. Read its param block (parsed, never run) and stop first.
+    $tokens = $null; $parseErrors = $null
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($fpDeploy, [ref]$tokens, [ref]$parseErrors)
+    $params = @()
+    if ($ast.ParamBlock) { $params = $ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath } }
+    if ($params -notcontains "Module") {
+        Write-Error "ForeverProbe at $ForeverProbe is too old: its Tools\deploy.ps1 has no -Module (ForeverProbe#47). Update the checkout (git pull) and deploy again."
+        exit 1
     }
+    # ForeverProbe's deploy.ps1 -Module deploys the host, then checks the module
+    # (its TOC, listed files, luac -p), copies it, stamps its TOC, lints its
+    # globals and removes files it no longer lists. Its own message says where
+    # a refusal stopped.
+    & pwsh -NoProfile -File $fpDeploy -AddOnsPath $AddOnsPath -Module (Join-Path $RepoRoot "Tools\PortalRouletteProbe")
+    if ($LASTEXITCODE -ne 0) { Write-Error "the probe deploy failed (see ForeverProbe's message above)"; exit 1 }
 }
 
 if (-not $ProbeOnly) { Deploy-Addon }

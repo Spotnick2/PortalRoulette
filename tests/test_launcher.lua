@@ -116,10 +116,14 @@ check(H.messagesMatching("Macro slots may be full") > 0, "macro capacity failure
 createFails = false
 
 check(not button.attention:IsMouseEnabled(), "blue decoration cannot intercept dragging")
-check(button.attention:IsShown() and button.attentionPulse:IsPlaying(), "placement hint pulses the blue border")
+-- The placement hint always uses Blizzard's yellow spell alert when the client
+-- has its template, as the kit's stub has since WowTestKit #113.
+check(button.spellAlert and button.spellAlert:IsShown() and not button.attention:IsShown(),
+    "placement hint shows the yellow spell alert")
 ns.db.actionBarPromptDismissed = true
 L:RefreshPromptVisibility()
 check(not button.attention:IsShown() and not button.attentionPulse:IsPlaying(), "dismissing hint stops attention")
+check(not button.spellAlert:IsShown(), "dismissing hint hides the yellow spell alert")
 button:GetScript("OnEnter")(button)
 check(button.attentionPulse:IsPlaying(), "hover tooltip brings back attention")
 ns.db.animationsEnabled = false
@@ -260,8 +264,17 @@ ns.db.launcherGlow = "blue"
 L:RefreshAttention()
 check(button.attention:IsShown(), "blue: the border shows on hover")
 ns.db.launcherGlow = "alert"
+-- A client without the template (CreateFrame throws for an unknown one): the
+-- alert style falls back to the blue border. The kit has the template since
+-- WowTestKit #113, so this test removes it.
+local withTemplate = CreateFrame
+CreateFrame = function(kind, name, parent, template)
+    if template == "ActionButtonSpellAlertTemplate" then error("unknown template: " .. template) end
+    return withTemplate(kind, name, parent, template)
+end
 button.spellAlert = nil
 L:RefreshAttention()
+CreateFrame = withTemplate
 check(button.attention:IsShown() and not button.spellAlert, "alert without the template falls back to blue")
 
 local realCreate = CreateFrame

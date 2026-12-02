@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- New: **move the wheel.** A padlock in the wheel's header unlocks it, and then dragging the title
+  moves the wheel. Click the padlock again to lock it, or use Wheel > *Lock the wheel*. It stays
+  where you leave it. While it's unlocked, *Reset position* next to that option puts it back in
+  the middle, and so does `/pr reset`, which resets the launcher too. The wheel is locked by
+  default.
+- Fixed: Alt-dragging the title raised a Lua error ("Frame is not movable") and never moved the
+  wheel (#68). The padlock replaces that hidden gesture.
+
 ## v1.4.0
 
 - New: **Scroll of Liminal Passage** on the wheel, a node at its lower left that takes you to a

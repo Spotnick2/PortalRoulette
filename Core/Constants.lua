@@ -65,6 +65,7 @@ ns.Constants = {
         soundChannel = "SFX",
         soundTheme = "addon",
         uiScale = 1.0,
+        lockWheel = true, -- the header's lock: unlocked, dragging the title moves the wheel (#67)
         launcher = {
             point = "CENTER",
             x = -230,
@@ -108,6 +109,8 @@ ns.Media = {
     -- muted (Tools/make_art.py, white, tinted red in game).
     MUSIC_NOTE = ns.MediaRoot .. "Glass\\MusicNote_64.tga",
     MUTE_SLASH = ns.MediaRoot .. "Glass\\MuteSlash_64.tga",
+    LOCK = ns.MediaRoot .. "Glass\\Lock_64.tga",
+    UNLOCK = ns.MediaRoot .. "Glass\\Unlock_64.tga",
     LINK_GLOW = ns.MediaRoot .. "Glass\\LinkGlow_256x32.tga",
     COMET = ns.MediaRoot .. "Glass\\Comet_64.tga",
     SHIMMER = ns.MediaRoot .. "Glass\\Shimmer_256.tga",
