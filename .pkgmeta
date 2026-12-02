@@ -15,6 +15,9 @@ externals:
   Libs/LibShowcase-1.0:
     url: https://github.com/Spotnick2/LibShowcase
     tag: r15
+  Libs/LibSharedScrollsNetwork-3.0:
+    url: https://github.com/exeDavid/LibSharedScrollsNetwork
+    tag: r9
 
 # YAML list. Each pattern matches the whole path from the package root.
 # The libraries' own ignore lists are not honoured by CurseForge's packager,
@@ -44,3 +47,8 @@ ignore:
   - Libs/LibShowcase-1.0/AGENTS.md
   - Libs/LibShowcase-1.0/CLAUDE.md
   - Libs/LibShowcase-1.0/README.md
+  # LibSharedScrollsNetwork ships lib.xml, its Lua, its LibStub and LICENSE:
+  # its own TOC is for installing it alone, never loaded from Libs/.
+  - Libs/LibSharedScrollsNetwork-3.0/AGENTS.md
+  - Libs/LibSharedScrollsNetwork-3.0/README.md
+  - Libs/LibSharedScrollsNetwork-3.0/LibSharedScrollsNetwork-3.0.toc

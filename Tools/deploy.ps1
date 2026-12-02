@@ -13,6 +13,11 @@
     Tools\deploy.ps1, and only once the TOC loads them:
       - LibGlass-1.0     ($env:LIBGLASS or -LibGlass, else ..\LibGlass)
       - LibShowcase-1.0  ($env:LIBSHOWCASE or -LibShowcase, else ..\LibShowcase)
+    A third-party library has no deploy script: its shipped files are taken
+    from the tag .pkgmeta pins, in a sibling checkout (git archive, never the
+    working tree):
+      - LibSharedScrollsNetwork-3.0  ($env:LIBSHAREDSCROLLS, else
+        ..\LibSharedScrollsNetwork; github.com/exeDavid/LibSharedScrollsNetwork)
 
     PortalRouletteProbe is a ForeverProbe module, so -Probe and -ProbeOnly
     deploy it through the ForeverProbe checkout's Tools\deploy.ps1 -Module
@@ -73,6 +78,52 @@ function Deploy-Library {
     if ($LASTEXITCODE -ne 0) { throw "$Name deploy refused; $AddonName was not touched" }
 }
 
+# A third-party library: the files the package ships (as .pkgmeta's ignore
+# list leaves them), taken from the pinned tag itself (git archive), never
+# the working tree, and all checked in a staging folder before the deployed
+# copy is replaced whole (Codex, #74). Nothing stale stays.
+function Deploy-ExternalLibrary {
+    param([string]$Name, [string]$EnvValue, [string]$Folder, [string[]]$Files)
+    $toc = Get-Content (Join-Path $RepoRoot "$AddonName.toc") -Raw
+    if ($toc -notmatch [regex]::Escape("Libs\$Name")) { return }
+    $root = if ($EnvValue) { $EnvValue } else { Join-Path (Split-Path -Parent $RepoRoot) $Folder }
+    if (-not (Test-Path -LiteralPath (Join-Path $root ".git"))) {
+        throw "$Name checkout not found at $root. Clone it next to this repository."
+    }
+    $pkg = Get-Content (Join-Path $RepoRoot ".pkgmeta") -Raw
+    $m = [regex]::Match($pkg, "Libs/" + [regex]::Escape($Name) + ":\s*\r?\n\s*url: [^\r\n]+\r?\n\s*tag: (\S+)")
+    if (-not $m.Success) { throw "no tag pin for $Name in .pkgmeta" }
+    $tag = $m.Groups[1].Value
+    git -C $root rev-parse --verify --quiet "$tag^{commit}" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "$Name checkout at $root has no tag $tag (git -C $root fetch --tags)" }
+    $stage = Join-Path ([IO.Path]::GetTempPath()) ("portalroulette-" + [guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory $stage | Out-Null
+    try {
+        $tar = Join-Path $stage "pinned.tar"
+        $paths = @($Files | ForEach-Object { $_ -replace '\\', '/' })
+        git -C $root archive --format=tar -o $tar $tag -- @paths
+        if ($LASTEXITCODE -ne 0) { throw "$Name : git archive of $tag failed (a file missing at the tag?)" }
+        $extracted = Join-Path $stage "files"
+        New-Item -ItemType Directory $extracted | Out-Null
+        # Windows' own bsdtar: from Git Bash, PATH finds GNU tar first, which
+        # reads "C:\..." as a remote host and fails.
+        $tarExe = Join-Path $env:SystemRoot "System32\tar.exe"
+        if (-not (Test-Path -LiteralPath $tarExe)) { $tarExe = "tar" }
+        & $tarExe -xf $tar -C $extracted
+        if ($LASTEXITCODE -ne 0) { throw "$Name : extracting $tag failed" }
+        foreach ($f in $Files) {
+            if (-not (Test-Path -LiteralPath (Join-Path $extracted $f))) { throw "$Name is missing $f at $tag" }
+        }
+        $dest = Join-Path $AddOnsPath "$AddonName\Libs\$Name"
+        if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
+        New-Item -ItemType Directory -Force $dest | Out-Null
+        Copy-Item -Path (Join-Path $extracted "*") -Destination $dest -Recurse -Force
+    } finally {
+        Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    Write-Host "Deploying $Name $tag -> $dest ($($Files.Count) files, from the tag)" -ForegroundColor Cyan
+}
+
 function Deploy-Addon {
     $dest = Join-Path $AddOnsPath $AddonName
     $files = Get-ShippedFiles
@@ -83,6 +134,9 @@ function Deploy-Addon {
     # Libraries first: a refusal there leaves the deployed addon untouched.
     Deploy-Library -Name "LibGlass-1.0" -Root $LibGlass -EnvValue $env:LIBGLASS -Folder "LibGlass"
     Deploy-Library -Name "LibShowcase-1.0" -Root $LibShowcase -EnvValue $env:LIBSHOWCASE -Folder "LibShowcase"
+    Deploy-ExternalLibrary -Name "LibSharedScrollsNetwork-3.0" -EnvValue $env:LIBSHAREDSCROLLS `
+        -Folder "LibSharedScrollsNetwork" `
+        -Files @("lib.xml", "LibSharedScrollsNetwork-3.0.lua", "LibStub\LibStub.lua", "LICENSE")
 
     Write-Host "Deploying $AddonName -> $dest" -ForegroundColor Cyan
     New-Item -ItemType Directory -Force $dest | Out-Null

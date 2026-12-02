@@ -4,6 +4,7 @@
 # The other libraries under Libs/ are vendored and committed.
 Libs/LibGlass-1.0/
 Libs/LibShowcase-1.0/
+Libs/LibSharedScrollsNetwork-3.0/
 # The packager's output (a local dry run).
 .release/
 # Claude Code's per-machine settings (shared ones go in .claude/settings.json).

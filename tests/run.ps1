@@ -44,7 +44,8 @@ try {
     $pkg = Get-Content ".pkgmeta" -Raw
     foreach ($lib in @(
             @{ Name = "LibGlass-1.0"; Env = $env:LIBGLASS; Dir = "..\LibGlass"; File = "LibGlass.lua" },
-            @{ Name = "LibShowcase-1.0"; Env = $env:LIBSHOWCASE; Dir = "..\LibShowcase"; File = "LibShowcase.lua" })) {
+            @{ Name = "LibShowcase-1.0"; Env = $env:LIBSHOWCASE; Dir = "..\LibShowcase"; File = "LibShowcase.lua" },
+            @{ Name = "LibSharedScrollsNetwork-3.0"; Env = $env:LIBSHAREDSCROLLS; Dir = "..\LibSharedScrollsNetwork"; File = "LibSharedScrollsNetwork-3.0.lua" })) {
         $dir = if ($lib.Env) { $lib.Env } else { $lib.Dir }
         $m = [regex]::Match($pkg, "Libs/" + [regex]::Escape($lib.Name) + ":\s*\r?\n\s*url: [^\r\n]+\r?\n\s*tag: (\S+)")
         if (-not $m.Success) { Write-Error "no tag pin for $($lib.Name) in .pkgmeta"; exit 1 }

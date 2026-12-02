@@ -174,7 +174,12 @@ C_SummonInfo = {
     GetSummonConfirmSummoner = function() return WoW.summon and WoW.summon.summoner end,
     GetSummonConfirmAreaName = function() return WoW.summon and (WoW.summon.area or "Orgrimmar") end,
     GetSummonConfirmTimeLeft = function() return WoW.summon and (WoW.summon.timeLeft or 120) or 0 end,
-    ConfirmSummon = function() WoW.summonConfirmed = WoW.summonConfirmed + 1 end,
+    -- WoW.summonClearsOnConfirm: the pending summon is gone when the call
+    -- returns (what a post-hook would then read).
+    ConfirmSummon = function()
+        WoW.summonConfirmed = WoW.summonConfirmed + 1
+        if WoW.summonClearsOnConfirm then WoW.summon = nil end
+    end,
     CancelSummon = function() WoW.summonCancelled = (WoW.summonCancelled or 0) + 1 end,
 }
 function StaticPopup_Hide(which)
@@ -201,6 +206,22 @@ function Methods.GetStringHeight(fs)
     end
     if (fs._maxLines or 0) > 0 then h = math.min(h, fs._maxLines * 14) end
     return h
+end
+-- "Find a host" (#64): names without realms, positions, the party invite.
+function Ambiguate(name) return (tostring(name):gsub("%-.*$", "")) end
+-- WoW.positions[unit] = { x, y, mapID }; nil when unknown.
+WoW.positions = {}
+function UnitPosition(unit)
+    local p = WoW.positions[unit]
+    if p then return p[1], p[2], 0, p[3] end
+end
+WoW.groupAccepted = 0
+function AcceptGroup() WoW.groupAccepted = WoW.groupAccepted + 1 end
+function WillAcceptInviteRemoveQueues() return WoW.removesQueues == true end
+C_PartyInfo = rawget(_G, "C_PartyInfo") or {}
+C_PartyInfo.LeaveParty = function()
+    WoW.leftParty = (WoW.leftParty or 0) + 1
+    WoW.inGroup, WoW.party = false, {}
 end
 -- The gamepad UI (WoW.gamepad), off by default.
 InputUtil = rawget(_G, "InputUtil") or {}
