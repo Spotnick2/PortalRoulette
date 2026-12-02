@@ -168,9 +168,21 @@ WoW.fire("CANCEL_SUMMON")
 eq(Net.trip.state, "joined", "a declined summon ends the watch")
 WoW.advance(2)
 eq(called("Arrived"), 0, "and nothing is told")
--- The summon again, accepted: the loading screen, then standing near.
+-- An unrelated load with the host's summon still pending (Codex, #74):
+-- never an arrival, and a decline after it still ends the watch.
+WoW.fire("CONFIRM_SUMMON", 0, false)
+WoW.fire("LOADING_SCREEN_ENABLED")
+WoW.fire("LOADING_SCREEN_DISABLED")
+WoW.advance(1.1)
+eq(called("Arrived"), 0, "a load with the summon still pending: not arrived")
+WoW.fire("CANCEL_SUMMON")
+eq(Net.trip.state, "joined", "declined after that load: the watch ends")
+-- The summon again, accepted (Blizzard's Accept or #63's call it), then
+-- the loading screen, then standing near.
 WoW.positions.player = { 100, 100, 1454 }
 WoW.fire("CONFIRM_SUMMON", 0, false)
+C_SummonInfo.ConfirmSummon()
+eq(Net.trip.accepted, true, "ConfirmSummon marks the host's summon accepted")
 WoW.fire("LOADING_SCREEN_ENABLED")
 WoW.fire("LOADING_SCREEN_DISABLED")
 WoW.advance(1.1)

@@ -313,10 +313,17 @@ end
 ------------------------------------------------------------
 
 -- A summon from the host (by name, the summoner's full name) starts the watch
--- for arrival. Arrived needs evidence the transfer happened (Codex, #74):
--- a loading screen after that summon (measured: every accepted summon, even
--- within one city, loads), then the player standing near the host, same map,
--- within ARRIVE_WAIT. A summon declined or left to lapse (CANCEL_SUMMON)
+-- for arrival. Arrived needs evidence the transfer happened (Codex, #74), in
+-- this order:
+--   1. that summon accepted: C_SummonInfo.ConfirmSummon called while it is
+--      the pending one (hooked: Blizzard's Accept button and #63's own
+--      acceptance both call it). A loading screen carries no cause, and one
+--      with the summon still pending (Blizzard re-shows its popup after it)
+--      never counts;
+--   2. a loading screen after that (measured: every accepted summon, even
+--      within one city, loads);
+--   3. the player standing near the host, same map, within ARRIVE_WAIT.
+-- A summon declined or left to lapse (CANCEL_SUMMON) before its acceptance
 -- ends the watch. An inconclusive trip is never reported.
 function Net:OnSummon()
     local t = self.trip
@@ -324,18 +331,24 @@ function Net:OnSummon()
     local summonInfo = rawget(_G, "C_SummonInfo") or {}
     local summoner = plain(summonInfo.GetSummonConfirmSummoner)
     if Net.Short(summoner) ~= t.name then return end
-    t.state, t.summonAt, t.loaded = "summoned", GetTime(), false
+    t.state, t.summonAt, t.accepted, t.loaded = "summoned", GetTime(), false, false
     self:WatchArrival()
+end
+
+-- C_SummonInfo.ConfirmSummon was called: the host's pending summon accepted.
+function Net:OnSummonAccepted()
+    local t = self.trip
+    if t and t.state == "summoned" then t.accepted = true end
 end
 
 function Net:OnLoaded()
     local t = self.trip
-    if t and t.state == "summoned" then t.loaded = true end
+    if t and t.state == "summoned" and t.accepted then t.loaded = true end
 end
 
 function Net:OnSummonCancelled()
     local t = self.trip
-    if t and t.state == "summoned" and not t.loaded then
+    if t and t.state == "summoned" and not t.accepted then
         t.state = "joined"
         trace("the summon from " .. tostring(t.name) .. " was cancelled")
         self:Changed("trip")
@@ -402,4 +415,8 @@ function Net:Initialize()
     Events:Register("CONFIRM_SUMMON", function() Net:OnSummon() end)
     Events:Register("CANCEL_SUMMON", function() Net:OnSummonCancelled() end)
     Events:Register("LOADING_SCREEN_DISABLED", function() Net:OnLoaded() end)
+    local summonInfo = rawget(_G, "C_SummonInfo")
+    if summonInfo and type(summonInfo.ConfirmSummon) == "function" then
+        hooksecurefunc(summonInfo, "ConfirmSummon", function() Net:OnSummonAccepted() end)
+    end
 end
