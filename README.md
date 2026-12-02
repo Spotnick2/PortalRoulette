@@ -65,6 +65,11 @@ wheel at full size:
 
 ![The party picker next to the wheel](https://raw.githubusercontent.com/Spotnick2/PortalRoulette/main/docs/screenshots/scroll.jpg)
 
+No one to join? **Find a host** lists players resting in a city or an inn who welcome a mage.
+Choose one and **Ask**: once they invite you, **Travel** takes you there.
+
+![Find a host: players listed as hosts, with where they rest](https://raw.githubusercontent.com/Spotnick2/PortalRoulette/main/docs/screenshots/find-host.jpg)
+
 **Hovering a destination** shows both spells, which click casts each, and the runes the
 portal needs:
 
