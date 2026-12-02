@@ -438,4 +438,339 @@ ns.db.debugFaction = "auto"
 local info = ns.CastTracker:GetInfo(SPELL)
 check(info and info.id == "scroll" and info.mode == "utility", "the cast tracker knows Liminal Passage, as a utility")
 
+-- #63: full names, the summon Travel raises, the sleeping bag, long hints.
+-- Two members share a first name; the summoner is named in full (measured).
+local KASH = { guid = "Player-1-0000000P", name = "Kaleidria", full = "Kaleidria Kashmere", class = "HUNTER" }
+local MOON = { guid = "Player-1-0000000Q", name = "Kaleidria", full = "Kaleidria Moonfall", class = "MAGE" }
+local S = ns.Scroll
+WoW.party = { KASH, MOON }
+WoW.counts[SCROLL], WoW.resting = 3, true
+H.slash("PORTALROULETTE", "")
+local function openPicker()
+    if not R.open then H.slash("PORTALROULETTE", "") end
+    if not picker:IsShown() then node.button:GetScript("PostClick")(node.button, "LeftButton", false) end
+    picker.rows[1]:GetScript("OnClick")(picker.rows[1])
+end
+openPicker()
+eq(resolved().members[1].name, "Kaleidria Kashmere", "members carry their full name (GetUnitName)")
+eq(picker.rows[1].name:GetText(), "Kaleidria Kashmere", "the row shows it")
+eq(picker.rows[2].name:GetText(), "Kaleidria Moonfall", "so two Kaleidrias can be told apart")
+eq(picker.travelLook.label:GetText(), "Travel to Kaleidria Kashmere", "Travel names the full name when it fits")
+
+local function showDialog(which) WoW.shownDialogs[#WoW.shownDialogs + 1] = { which = which } end
+local function dialogShown(which)
+    for _, d in ipairs(WoW.shownDialogs) do if d.which == which then return true end end
+    return false
+end
+local function settle() WoW.summon, WoW.shownDialogs = nil, {} end
+local castN = 100
+-- Travel, the scroll's cast, then the game's summon (CONFIRM_SUMMON), and the
+-- frame after it (the wheel decides then).
+local function trip(opts)
+    opts = opts or {}
+    openPicker()
+    clickTravel()
+    castN = castN + 1
+    local guid = "cast-" .. castN
+    if not opts.noCast then
+        WoW.fire("UNIT_SPELLCAST_SENT", "player", "x", guid, SPELL)
+        WoW.fire("UNIT_SPELLCAST_START", "player", guid, SPELL)
+        WoW.fire(opts.fail and "UNIT_SPELLCAST_FAILED" or "UNIT_SPELLCAST_SUCCEEDED", "player", guid, SPELL)
+    end
+    if opts.between then opts.between() end
+    WoW.summon = { summoner = opts.summoner or "Kaleidria Kashmere" }
+    showDialog("CONFIRM_SUMMON")
+    WoW.fire("CONFIRM_SUMMON", opts.reason or 0, opts.skipping or false)
+    if opts.sameFrame then opts.sameFrame() end
+    WoW.advance(0)
+end
+
+-- The measured case: accepted once, and Blizzard's popup closed.
+local n0 = WoW.summonConfirmed
+trip()
+eq(WoW.summonConfirmed, n0 + 1, "summon: the Travel's own summon is accepted")
+check(not dialogShown("CONFIRM_SUMMON"), "summon: and its popup is closed")
+eq(S.auth, nil, "summon: the authorization is used up")
+showDialog("CONFIRM_SUMMON")
+WoW.fire("CONFIRM_SUMMON", 0, false)
+WoW.advance(0)
+eq(WoW.summonConfirmed, n0 + 1, "summon: a second CONFIRM_SUMMON isn't accepted")
+check(dialogShown("CONFIRM_SUMMON"), "summon: its popup is left to the player")
+settle()
+
+-- Every other summon is left to the game's popup.
+local function refused(label, opts)
+    local before = WoW.summonConfirmed
+    trip(opts)
+    eq(WoW.summonConfirmed, before, "summon refused: " .. label)
+    check(dialogShown("CONFIRM_SUMMON"), "summon refused: " .. label .. " (popup kept)")
+    eq(S.auth, nil, "summon refused: " .. label .. " (authorization gone)")
+    settle()
+end
+refused("another summoner", { summoner = "Someone Else" })
+refused("the other Kaleidria", { summoner = "Kaleidria Moonfall" })
+refused("a first name only", { summoner = "Kaleidria" })
+refused("another reason", { reason = 2 })
+refused("the starting-area summon", { skipping = true })
+refused("no scroll cast for this Travel", { noCast = true })
+refused("in combat by the next frame", { sameFrame = function() WoW.affecting = true end })
+WoW.affecting = nil
+local canTeleport = PlayerCanTeleport
+refused("when the game can't teleport", { sameFrame = function() PlayerCanTeleport = function() return false end end })
+PlayerCanTeleport = canTeleport
+refused("after it expired", { between = function() WoW.advance(S.SUMMON_LIFE + 1) end })
+refused("the member left the party", { between = function()
+    WoW.party = { MOON }
+    WoW.fire("GROUP_ROSTER_UPDATE")
+end })
+WoW.party = { KASH, MOON }
+refresh()
+-- A failed cast drops it at once.
+openPicker()
+clickTravel()
+check(S.auth ~= nil, "a Travel click authorizes the summon")
+WoW.fire("UNIT_SPELLCAST_SENT", "player", "x", "cast-f", SPELL)
+WoW.fire("UNIT_SPELLCAST_FAILED", "player", "cast-f", SPELL)
+eq(S.auth, nil, "a failed cast drops it")
+-- Combat drops it.
+openPicker()
+clickTravel()
+WoW.enterCombat()
+eq(S.auth, nil, "combat drops it")
+WoW.leaveCombat()
+WoW.advance(1)
+-- A new Travel replaces it (the choice it names is the new one's).
+openPicker()
+clickTravel()
+picker.rows[2]:GetScript("OnClick")(picker.rows[2])
+clickTravel()
+eq(S.auth and S.auth.full, "Kaleidria Moonfall", "a new Travel replaces it")
+S:Revoke("test")
+picker.rows[1]:GetScript("OnClick")(picker.rows[1])
+settle()
+
+-- Held: a mouse press runs the macro on the release only, so a scroll used by
+-- hand in the press's frame or the next one isn't Travel's (Codex, #72).
+local n1 = WoW.summonConfirmed
+for ticks = 0, 1 do
+    openPicker()
+    travel:GetScript("PreClick")(travel, "LeftButton", true)
+    travel:GetScript("PostClick")(travel, "LeftButton", true)
+    for _ = 1, ticks do WoW.tick() end
+    WoW.fire("UNIT_SPELLCAST_SENT", "player", "x", "cast-h" .. ticks, SPELL)
+    WoW.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-h" .. ticks, SPELL)
+    WoW.summon = { summoner = "Kaleidria Kashmere" }
+    showDialog("CONFIRM_SUMMON")
+    WoW.fire("CONFIRM_SUMMON", 0, false)
+    WoW.advance(0)
+    travel:GetScript("PreClick")(travel, "LeftButton", false)
+    travel:GetScript("PostClick")(travel, "LeftButton", false)
+    eq(WoW.summonConfirmed, n1, "a request " .. ticks .. " frame(s) after the press isn't Travel's")
+    check(dialogShown("CONFIRM_SUMMON"), "its popup is left (" .. ticks .. ")")
+    S:Revoke("test")
+    settle()
+end
+-- A press whose release never comes (the picker closed under it): the frame
+-- work ends with the authorization's expiry, with no further event.
+openPicker()
+travel:GetScript("PreClick")(travel, "LeftButton", true)
+travel:GetScript("PostClick")(travel, "LeftButton", true)
+check(S.auth ~= nil, "a press authorizes")
+WoW.advance(S.SUMMON_LIFE + 1)
+WoW.tick()
+eq(rawget(S, "auth"), nil, "an abandoned press expires in the frame callback")
+settle()
+
+-- Only the cast the Travel click requested arms it (Codex, #72).
+-- A scroll from the bags already casting when Travel is pressed: its success
+-- and its summon are not Travel's.
+local n3 = WoW.summonConfirmed
+openPicker()
+WoW.fire("UNIT_SPELLCAST_SENT", "player", "x", "cast-bag", SPELL)
+clickTravel()
+WoW.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-bag", SPELL)
+WoW.summon = { summoner = "Kaleidria Kashmere" }
+showDialog("CONFIRM_SUMMON")
+WoW.fire("CONFIRM_SUMMON", 0, false)
+WoW.advance(0)
+eq(WoW.summonConfirmed, n3, "a cast already in flight when Travel was pressed isn't Travel's")
+check(dialogShown("CONFIRM_SUMMON"), "its summon is left to the popup")
+settle()
+-- A click with no request from it (the game refused it silently), then a bag
+-- use moments later: one frame after the release, the authorization goes.
+openPicker()
+clickTravel()
+WoW.tick()
+check(S.auth ~= nil, "the frame after the release: still waiting for Travel's request")
+WoW.tick()
+eq(S.auth, nil, "no request by then: dropped")
+WoW.fire("UNIT_SPELLCAST_SENT", "player", "x", "cast-late", SPELL)
+WoW.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-late", SPELL)
+WoW.summon = { summoner = "Kaleidria Kashmere" }
+showDialog("CONFIRM_SUMMON")
+WoW.fire("CONFIRM_SUMMON", 0, false)
+WoW.advance(0)
+eq(WoW.summonConfirmed, n3, "so a later bag use's summon isn't accepted")
+settle()
+-- Travel held (a mouse press runs the macro on the release): a scroll used by
+-- hand between the press and the release isn't Travel's (Codex, #72).
+openPicker()
+travel:GetScript("PreClick")(travel, "LeftButton", true)
+travel:GetScript("PostClick")(travel, "LeftButton", true)
+WoW.tick()
+WoW.tick()
+WoW.fire("UNIT_SPELLCAST_SENT", "player", "x", "cast-hand", SPELL)
+check(S.auth and not S.auth.castGUID, "a request frames after the press doesn't bind")
+travel:GetScript("PreClick")(travel, "LeftButton", false)
+travel:GetScript("PostClick")(travel, "LeftButton", false)
+WoW.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-hand", SPELL)
+WoW.summon = { summoner = "Kaleidria Kashmere" }
+showDialog("CONFIRM_SUMMON")
+WoW.fire("CONFIRM_SUMMON", 0, false)
+WoW.advance(0)
+eq(WoW.summonConfirmed, n3, "the hand-used scroll's summon isn't accepted")
+check(dialogShown("CONFIRM_SUMMON"), "and its popup is left")
+settle()
+-- The same held press, with Travel's own request right after the release: it
+-- binds, and its summon is accepted.
+openPicker()
+travel:GetScript("PreClick")(travel, "LeftButton", true)
+travel:GetScript("PostClick")(travel, "LeftButton", true)
+WoW.tick()
+WoW.tick()
+travel:GetScript("PreClick")(travel, "LeftButton", false)
+travel:GetScript("PostClick")(travel, "LeftButton", false)
+WoW.tick()
+WoW.fire("UNIT_SPELLCAST_SENT", "player", "x", "cast-rel", SPELL)
+WoW.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-rel", SPELL)
+WoW.summon = { summoner = "Kaleidria Kashmere" }
+showDialog("CONFIRM_SUMMON")
+WoW.fire("CONFIRM_SUMMON", 0, false)
+WoW.advance(0)
+eq(WoW.summonConfirmed, n3 + 1, "Travel's own request, the frame after the release, is accepted")
+settle()
+n3 = WoW.summonConfirmed
+-- A release while Travel held no action yet (its attributes come on a later
+-- frame): a scroll used by hand right after, inside the frame window, can't
+-- take the authorization (Codex, #72).
+openPicker()
+ns.SecureAction.Apply(travel, {})
+clickTravel()
+eq(S.auth, nil, "a release with no Travel action drops it at once")
+WoW.fire("UNIT_SPELLCAST_SENT", "player", "x", "cast-silent", SPELL)
+WoW.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-silent", SPELL)
+WoW.summon = { summoner = "Kaleidria Kashmere" }
+showDialog("CONFIRM_SUMMON")
+WoW.fire("CONFIRM_SUMMON", 0, false)
+WoW.advance(0)
+eq(WoW.summonConfirmed, n3, "the hand-used scroll's summon in the window isn't accepted")
+check(dialogShown("CONFIRM_SUMMON"), "and its popup is left")
+settle()
+refresh()
+-- Two scroll requests in the window (Travel's and one by hand, the same
+-- frame): ambiguous, so the summon is left to the popup.
+openPicker()
+clickTravel()
+WoW.fire("UNIT_SPELLCAST_SENT", "player", "x", "cast-a", SPELL)
+WoW.fire("UNIT_SPELLCAST_SENT", "player", "x", "cast-b", SPELL)
+eq(S.auth, nil, "two requests at the release: dropped")
+settle()
+refresh()
+-- Accepted residual (owner, PR #72): an armed release that issued nothing,
+-- and one scroll used by hand on the same member in its window, can't be told
+-- from Travel's own request. It binds, and the summon accepted is the
+-- player's own, to the member they chose.
+local nR = WoW.summonConfirmed
+trip()
+eq(WoW.summonConfirmed, nR + 1, "residual: a single request in the window is taken as Travel's")
+settle()
+-- Travel armed for another member than the authorized one: not this click's.
+openPicker()
+ns.SecureAction.Apply(travel, { { type = "macro", macrotext = ns.Scroll:TravelMacro("party2") } })
+clickTravel()
+eq(S.auth, nil, "Travel armed for another member: dropped")
+settle()
+refresh()
+-- A click-raised refusal drops it at once.
+openPicker()
+travel:GetScript("PreClick")(travel, "LeftButton", true)
+travel:GetScript("PostClick")(travel, "LeftButton", true)
+travel:GetScript("PreClick")(travel, "LeftButton", false)
+WoW.fire("UI_ERROR_MESSAGE", 50, "You can't do that yet.")
+travel:GetScript("PostClick")(travel, "LeftButton", false)
+eq(S.auth, nil, "a refusal raised by the click drops it")
+settle()
+
+-- The decision on the next frame stays cancellable (Codex, #72).
+local n4 = WoW.summonConfirmed
+refused("a second summon before the decision, same summoner, other flags", { sameFrame = function()
+    WoW.fire("CONFIRM_SUMMON", 0, true)
+end })
+eq(WoW.summonConfirmed, n4, "neither is accepted")
+refused("cancelled before the decision", { sameFrame = function() WoW.fire("CANCEL_SUMMON") end })
+refused("combat before the decision", { sameFrame = function() WoW.fire("PLAYER_REGEN_DISABLED") end })
+local n5 = WoW.summonConfirmed
+trip({ sameFrame = function() S:Authorize(KASH.guid, KASH.full) end })
+eq(WoW.summonConfirmed, n5, "a new Travel before the decision cancels it")
+check(dialogShown("CONFIRM_SUMMON"), "and leaves the popup")
+check(S.auth and not S.auth.cast, "the new Travel's authorization waits for its own cast")
+S:Revoke("test")
+settle()
+WoW.advance(1)
+
+-- The popup is closed only when that's safe from addon code (GlassPearls#171).
+local n2 = WoW.summonConfirmed
+trip({ sameFrame = function() showDialog("PARTY_INVITE") end })
+eq(WoW.summonConfirmed, n2 + 1, "another dialog up: still accepted")
+check(dialogShown("CONFIRM_SUMMON"), "but its popup is left (another dialog is shown)")
+settle()
+WoW.gamepad = true
+trip()
+eq(WoW.summonConfirmed, n2 + 2, "gamepad UI: still accepted")
+check(dialogShown("CONFIRM_SUMMON"), "but its popup is left (the gamepad UI is on)")
+WoW.gamepad = nil
+settle()
+
+-- Another addon closed it first (GlassPearls#173): nothing to do, no error.
+local n6 = WoW.summonConfirmed
+trip({ sameFrame = function() StaticPopup_Hide("CONFIRM_SUMMON") end })
+eq(WoW.summonConfirmed, n6 + 1, "popup closed by another addon first: still accepted")
+check(not dialogShown("CONFIRM_SUMMON"), "and nothing is left")
+eq(S:CloseSummonPopup(), nil, "closing again is a quiet no-op")
+settle()
+
+-- A Cozy Sleeping Bag's rest: the scroll refuses it (aura 1331671, measured).
+openPicker()
+WoW.playerAuras[S.BAG_AURA] = true
+WoW.fire("UNIT_AURA", "player")
+WoW.advance(0)
+eq(resolved().state, "notresting", "in a sleeping bag: not resting for the scroll")
+eq(node.sub:GetText(), "Sleeping bags don't count", "the node says so")
+eq(picker.hint:GetText(), "A sleeping bag doesn't count: rest at an inn or in a city.", "the picker says more")
+eq(travelMacro(), nil, "and Travel is inert")
+WoW.playerAuras[S.BAG_AURA] = nil
+WoW.fire("UNIT_AURA", "player")
+WoW.advance(0)
+eq(resolved().state, "ready", "up from the bag: ready again")
+check(travelMacro() ~= nil, "Travel is armed again")
+
+-- A long refusal wraps (up to three lines) and the panel grows: the owner saw
+-- it cut at one line (#63).
+local shortH = picker:GetHeight()
+R:ShowScrollRefusal(R.REFUSED)
+check(picker.hint:GetHeight() > 14, "the refusal wraps: " .. picker.hint:GetHeight())
+check(picker.hint:GetHeight() <= 42, "to three lines at most")
+eq(picker:GetHeight(), shortH + picker.hint:GetHeight() - 14, "the panel grows by the extra lines")
+-- A name too long for Travel's button: the first name, then "Travel".
+WoW.party = { { guid = KASH.guid, name = "Bartholomew", full = "Bartholomew Featherstonehaugh", class = "MAGE" } }
+refresh()
+openPicker()
+eq(picker.travelLook.label:GetText(), "Travel to Bartholomew", "a long full name: Travel names the first name")
+WoW.party = { { guid = KASH.guid, name = "Wolfeschlegelsteinhausen", full = "Wolfeschlegelsteinhausen Bergerdorff", class = "MAGE" } }
+refresh()
+openPicker()
+eq(picker.travelLook.label:GetText(), "Travel", "and \"Travel\" alone when even that doesn't fit")
+R:Close()
+WoW.advance(1)
+
 done("test_scroll")

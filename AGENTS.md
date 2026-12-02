@@ -106,7 +106,18 @@ the dev probe (`Tools/PortalRouletteProbe`, `/fp pr`) before code relies on it.
     it: `/target partyN` + `/use [@partyN] item:213548`. Spell 434752 is a Dummy aimed at the caster,
     so the server picks the member (the owner expects the current target): the macro covers both
     readings and never switches the target back. No API tells another player's resting state: the
-    picker states the requirement and the game checks.
+    picker states the requirement and the game checks. Members are named in full
+    (`GetUnitName(unit, false)`).
+    - **The summon** (#63, measured in `docs/FOREVER-PROBE.md`): Travel raises
+      `CONFIRM_SUMMON(0, false)` and Blizzard's popup, and nothing teleports until it's accepted. One
+      Travel click authorizes one `C_SummonInfo.ConfirmSummon()` (`Scroll:Authorize`): from that
+      member's full name, after the scroll's cast succeeded, within 60 s, out of combat, with
+      `PlayerCanTeleport`. Any `CONFIRM_SUMMON` consumes it, and a failed cast, combat, a new Travel
+      or the member leaving drops it. Anything else is left to the popup. After accepting, the
+      leftover popup is closed (`StaticPopup_Hide`) only when it is the only dialog shown and the
+      gamepad UI is off (GlassPearls#171's taint gates).
+    - **A Cozy Sleeping Bag** rests the player, but the scroll refuses it. Its aura 1331671 makes the
+      node "Sleeping bags don't count" and leaves Travel inert. The picker's hint wraps to three lines.
   - **Center:** a smart hearth orb (Hearthstone, then Crumbling Hearthstone, then owned hearth toys)
     with a cooldown arc and the bind location.
   - **Reagent strip** under the disc: Rune of Teleportation and Rune of Portals counts (reagent bag

@@ -18,6 +18,38 @@ WoW.toys[54452] = true
 
 WoW.hearthstone = nil  -- measured on 70205: nil even with a Hearthstone carried
 WoW.counts[6948] = 1
+
+-- The scroll procedure (#63): summon, invite and rest APIs, all in the 71139
+-- dump. Defined before the probe loads, so its DeclineGroup hook attaches.
+local summon = { summoner = "Karuzo Sumner", confirmed = 0, reason = 0, canTeleport = true }
+C_SummonInfo = {
+    GetSummonConfirmSummoner = function() return summon.summoner end,
+    GetSummonConfirmAreaName = function() return "Orgrimmar" end,
+    GetSummonConfirmTimeLeft = function() return 120 end,
+    GetSummonReason = function() return summon.reason end,
+    ConfirmSummon = function() summon.confirmed = summon.confirmed + 1 end,
+}
+function PlayerCanTeleport() return summon.canTeleport end
+local invite = { accepted = 0, declined = 0, removesQueues = false }
+function AcceptGroup() invite.accepted = invite.accepted + 1 end
+function DeclineGroup() invite.declined = invite.declined + 1 end
+function WillAcceptInviteRemoveQueues() return invite.removesQueues end
+local fighting = false
+function UnitAffectingCombat() return fighting end
+function GetUnitName(unit)
+    local i = type(unit) == "string" and tonumber(unit:match("^party(%d)$"))
+    if i then return WoW.party[i] and WoW.party[i].name end
+    return unit == "player" and "Tester Example" or nil
+end
+function UnitPosition() return 100, 200, 0, 1 end
+function GetSubZoneText() return "Valley of Strength" end
+function GetRealZoneText() return "Orgrimmar" end
+local auras = rawget(_G, "C_UnitAuras") or {}
+C_UnitAuras = auras
+auras.GetAuraDataByIndex = function(_, i)
+    if i == 1 then return { spellId = 1331671, name = "Resting" } end
+end
+
 local FP = H.loadForeverProbe()
 local S = FP.Steps
 local ns = H.loadProbe()
@@ -367,6 +399,108 @@ S.Run()        -- 17: delete
 check(macros[121] == nil, "macrocount 17: the test macro is deleted")
 eq(CM.name(), nil, "macrocount 17: and the record of it goes")
 eq(rec.status, "done", "macrocount: done")
+
+-- scroll (#63): the recorder measures the first summon, then two trials act,
+-- each armed once, for the alt only, under every measured condition.
+local SC = ns._test.scroll
+local ALT = { guid = "Player-1-0000000K", name = "Karuzo Sumner", class = "PRIEST" }
+WoW.inGroup, WoW.party = true, { ALT }
+H.fp("steps pr scroll")
+rec = ForeverProbeDB.steps.records["PortalRouletteProbe/scroll"]
+S.Run()
+eq(db.scrollOn, true, "scroll 1: recording")
+eq(db.scrollAlt and db.scrollAlt.full, "Karuzo Sumner", "scroll 1: the alt's full name (GetUnitName)")
+eq(db.scrollAlt and db.scrollAlt.guid, ALT.guid, "scroll 1: and GUID")
+-- Step 2: the first summon, accepted by hand, is measured; the probe does nothing itself.
+WoW.fire("UNIT_SPELLCAST_SENT", "player", "Karuzo", "c1", 434752)
+WoW.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "c1", 434752)
+WoW.fire("CONFIRM_SUMMON", 0, false)
+eq(db.scrollReason, 0, "scroll 2: the summon's reason is measured")
+eq(db.scrollSummoner, "Karuzo Sumner", "scroll 2: and its summoner, as the API gives it")
+eq(db.scrollCastBefore, "UNIT_SPELLCAST_SUCCEEDED", "scroll 2: and the cast event before it")
+eq(summon.confirmed, 0, "scroll 2: the probe confirms nothing on its own")
+shot()
+eq(rec.at, 3, "scroll 2: done on CONFIRM_SUMMON")
+check(table.concat(db.scroll, "\n"):find("CONFIRM_SUMMON reason 0", 1, true), "scroll 2: recorded")
+
+-- The confirm trial's guards: each leaves the dialog to the game.
+local function confirmTrial(reason, skipping, setup)
+    SC.arm("confirm")
+    SC.trials.confirm.castSeen.UNIT_SPELLCAST_SUCCEEDED = true
+    if setup then setup() end
+    SC.tryConfirm(reason, skipping)
+    return SC.trials.confirm.result or ""
+end
+SC.arm("confirm")
+SC.tryConfirm(0, false)
+check(SC.trials.confirm.result:find("not seen", 1, true), "confirm: refused without the scroll's cast")
+check(confirmTrial(2, false):find("reason", 1, true), "confirm: refused for another reason")
+check(confirmTrial(0, true):find("skippingStartExperience", 1, true), "confirm: refused for the starting-area flag")
+summon.summoner = "Someone Else"
+check(confirmTrial(0, false):find("summoner", 1, true), "confirm: refused for another summoner")
+summon.summoner = "Karuzo"
+check(confirmTrial(0, false):find("summoner", 1, true), "confirm: refused for a first name only")
+summon.summoner = "Karuzo Sumner"
+fighting = true
+check(confirmTrial(0, false):find("combat", 1, true), "confirm: refused in combat")
+fighting = false
+summon.canTeleport = false
+check(confirmTrial(0, false):find("PlayerCanTeleport", 1, true), "confirm: refused when the game can't teleport")
+summon.canTeleport = true
+eq(summon.confirmed, 0, "confirm: nothing confirmed by any refusal")
+SC.arm("confirm")
+WoW.advance(61)
+SC.trials.confirm.castSeen.UNIT_SPELLCAST_SUCCEEDED = true
+SC.tryConfirm(0, false)
+eq(SC.trials.confirm.result, "expired", "confirm: an expired trial does nothing")
+eq(summon.confirmed, 0, "confirm: still nothing")
+check(confirmTrial(0, false):find("ConfirmSummon called", 1, true), "confirm: everything matches: called")
+eq(summon.confirmed, 1, "confirm: once")
+SC.tryConfirm(0, false)
+eq(summon.confirmed, 1, "confirm: consumed once")
+
+-- The accept trial's guards.
+local function acceptTrial(guid, tank, quest)
+    SC.arm("accept")
+    SC.tryAccept("Karuzo", tank or false, false, false, true, false, false, guid, quest or false)
+    return SC.trials.accept.result or ""
+end
+WoW.inGroup = false
+check(acceptTrial("Player-1-0000000X"):find("isn't the alt", 1, true), "accept: refused from anyone else")
+check(acceptTrial(ALT.guid, true):find("role", 1, true), "accept: refused for a role invite")
+check(acceptTrial(ALT.guid, false, true):find("quest", 1, true), "accept: refused for a quest session")
+invite.removesQueues = true
+check(acceptTrial(ALT.guid):find("WillAcceptInviteRemoveQueues", 1, true), "accept: refused when it removes queues")
+invite.removesQueues = false
+WoW.inGroup = true
+check(acceptTrial(ALT.guid):find("group", 1, true), "accept: refused when already grouped")
+WoW.inGroup = false
+eq(invite.accepted, 0, "accept: nothing accepted by any refusal")
+check(acceptTrial(ALT.guid):find("AcceptGroup called", 1, true), "accept: the alt's ordinary invite: called")
+eq(invite.accepted, 1, "accept: once")
+SC.tryAccept("Karuzo", false, false, false, true, false, false, ALT.guid, false)
+eq(invite.accepted, 1, "accept: consumed once")
+-- A DeclineGroup by anyone is recorded (PARTY_INVITE's OnHide would call it).
+DeclineGroup()
+check(table.concat(db.scroll, "\n"):find("DeclineGroup called", 1, true), "the DeclineGroup hook records it")
+
+-- The walk goes on: arrival, then the armed confirm trial on a real summon.
+WoW.inGroup = true
+S.Run() -- 3: Arrived
+check(table.concat(db.scroll, "\n"):find("== arrived 1", 1, true), "scroll 3: arrival recorded")
+S.Run() -- 4: Arm
+eq(rec.at, 5, "scroll 4: armed")
+local before = summon.confirmed
+WoW.fire("UNIT_SPELLCAST_SENT", "player", "Karuzo", "c2", 434752)
+WoW.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "c2", 434752)
+WoW.fire("CONFIRM_SUMMON", 0, false)
+eq(summon.confirmed, before + 1, "scroll 5: the armed trial confirms the alt's summon")
+WoW.advance(1)
+S.Poll()
+eq(rec.at, 6, "scroll 5: done when the trial is")
+H.fp("steps stop")
+db.scrollOn = nil
+WoW.inGroup, WoW.party = false, {}
 
 -- Clearing: the saved results go, the log is emptied IN PLACE (the host
 -- still holds it), and a new line lands in both the log and the console.

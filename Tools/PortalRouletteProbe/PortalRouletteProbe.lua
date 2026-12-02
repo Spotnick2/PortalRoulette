@@ -38,6 +38,8 @@
 --   reagentbag  whether the rune count includes the reagent bag
 --   talent      the reagent-free talent/perk, and which Reagent Economy ID is known
 --   macrocount  a rune count on the launcher macro via "#show item:" (#52)
+--   scroll      the Scroll of Liminal Passage: summon, ConfirmSummon and AcceptGroup
+--               from addon code, arrival, a sleeping bag (#63)
 -- ============================================================
 
 local ADDON, NS = ...
@@ -1462,6 +1464,300 @@ do
 end
 
 ------------------------------------------------------------
+-- The Scroll of Liminal Passage (#63): the summon that follows Travel,
+-- ConfirmSummon and AcceptGroup called from addon code, what marks arrival,
+-- and rest under a Cozy Sleeping Bag. A recorder logs every relevant event to
+-- PortalRouletteProbeDB.scroll while the procedure records (kept across a
+-- /reload). Two trials act; each is armed once, for the alt only, and expires.
+------------------------------------------------------------
+
+local SCROLL_SPELL, SCROLL_ITEM = 434752, 213548
+local SCROLL_LOG_MAX = 500
+local TRIAL_LIFE = 60
+local trials = {} -- name -> { at, untilAt, castSeen = {}, done, result }
+
+local function scrollLog(line)
+    local db = DB()
+    if type(db.scroll) ~= "table" then db.scroll = {} end
+    local t = db.scroll
+    t[#t + 1] = string.format("%.1f ", GetTime()) .. line
+    while #t > SCROLL_LOG_MAX do table.remove(t, 1) end
+    say("scroll: " .. line)
+end
+
+-- A global function by its dotted path, called safely: "ok, returns..." as text.
+local function call(path, ...)
+    local okR, fn = pcall(resolve, path) -- a missing global is "ABSENT", never an error
+    if not okR or type(fn) ~= "function" then return "ABSENT" end
+    return describe(pcall(fn, ...))
+end
+
+local function plain(v) return v ~= nil and not isSecret(v) end
+
+local function snapshot(label)
+    scrollLog("== " .. label)
+    scrollLog("  IsResting " .. call("IsResting") .. ", PlayerCanTeleport " .. call("PlayerCanTeleport")
+        .. ", InCombatLockdown " .. call("InCombatLockdown") .. ", IsInGroup " .. call("IsInGroup"))
+    scrollLog("  map " .. call("C_Map.GetBestMapForUnit", "player") .. ", zone " .. call("GetRealZoneText")
+        .. ", subzone " .. call("GetSubZoneText"))
+    scrollLog("  player pos " .. call("UnitPosition", "player"))
+    scrollLog("  party1 " .. call("GetUnitName", "party1", false) .. ", guid " .. call("UnitGUID", "party1")
+        .. ", pos " .. call("UnitPosition", "party1"))
+    scrollLog("  scrolls " .. call("C_Item.GetItemCount", SCROLL_ITEM))
+    local parts = {}
+    for i = 1, 40 do
+        local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
+        if not ok or type(a) ~= "table" then break end
+        parts[#parts + 1] = fmt(a.spellId) .. " " .. fmt(a.name)
+    end
+    scrollLog("  auras " .. (#parts > 0 and table.concat(parts, "; ") or "none"))
+end
+
+local function popups()
+    local vis = rawget(_G, "StaticPopup_Visible")
+    if type(vis) ~= "function" then return "StaticPopup_Visible ABSENT" end
+    local parts = {}
+    for _, which in ipairs({ "CONFIRM_SUMMON", "CONFIRM_SUMMON_SCENARIO", "CONFIRM_SUMMON_STARTING_AREA", "PARTY_INVITE" }) do
+        local ok, shown = pcall(vis, which)
+        if ok and shown then parts[#parts + 1] = which end
+    end
+    return #parts > 0 and table.concat(parts, ", ") or "none"
+end
+
+local function arm(name)
+    local now = GetTime()
+    trials[name] = { at = now, untilAt = now + TRIAL_LIFE, castSeen = {}, done = false }
+    C_Timer.After(TRIAL_LIFE, function()
+        local t = trials[name]
+        if t and not t.done and GetTime() >= t.untilAt then
+            t.done, t.result = true, "expired"
+            scrollLog("trial " .. name .. ": expired")
+        end
+    end)
+    scrollLog("trial " .. name .. ": armed for " .. TRIAL_LIFE .. " s")
+    return "armed"
+end
+
+local function live(name)
+    local t = trials[name]
+    return t and not t.done and GetTime() <= t.untilAt and t or nil
+end
+
+local function finish(name, result)
+    local t = trials[name]
+    if t then t.done, t.result = true, result end
+    scrollLog("trial " .. name .. ": " .. result)
+end
+
+-- The alt's identity, taken while they are party1 (step 1).
+local function rememberAlt()
+    local db = DB()
+    local ok, guid = pcall(UnitGUID, "party1")
+    local okN, full = pcall(GetUnitName, "party1", false)
+    if not (ok and plain(guid) and okN and plain(full)) then
+        error("no readable party1: party with your alt first", 0)
+    end
+    db.scrollAlt = { guid = guid, full = full }
+    return full, guid
+end
+
+-- The trial that confirms the summon itself, once, only under the measured
+-- conditions, all checked right before the call.
+local function tryConfirm(reason, skipping)
+    local t = live("confirm")
+    if not t then return end
+    local db = DB()
+    local why
+    local castEvent = db.scrollCastBefore or "UNIT_SPELLCAST_SENT"
+    local okS, summoner = pcall(C_SummonInfo.GetSummonConfirmSummoner)
+    local okT, canTeleport = pcall(PlayerCanTeleport)
+    local okC, inCombat = pcall(UnitAffectingCombat, "player")
+    if not t.castSeen[castEvent] then why = "the scroll's " .. castEvent .. " not seen for this Travel"
+    elseif not (plain(reason) and reason == db.scrollReason) then why = "reason " .. fmt(reason) .. " isn't the measured " .. fmt(db.scrollReason)
+    elseif not (plain(skipping) and skipping == false) then why = "skippingStartExperience " .. fmt(skipping)
+    elseif not (okS and plain(summoner) and summoner == db.scrollSummoner) then why = "summoner " .. fmt(summoner) .. " isn't " .. fmt(db.scrollSummoner)
+    elseif not (okC and plain(inCombat) and inCombat == false) then why = "in combat"
+    elseif not (okT and plain(canTeleport) and canTeleport == true) then why = "PlayerCanTeleport " .. fmt(canTeleport)
+    end
+    if why then
+        finish("confirm", "left to the game: " .. why)
+        return
+    end
+    local mark = #blocked
+    local ok, err = pcall(C_SummonInfo.ConfirmSummon)
+    finish("confirm", ok and "ConfirmSummon called" or ("ConfirmSummon THREW " .. tostring(err)))
+    C_Timer.After(1, function()
+        scrollLog("  after ConfirmSummon: popups " .. popups() .. ", blocked " .. blockedSince(mark))
+    end)
+end
+
+-- The trial that accepts the alt's invite itself, once, only an ordinary one.
+local function tryAccept(name, isTank, isHealer, isDamage, _, _, _, inviterGUID, questSession)
+    local t = live("accept")
+    if not t then return end
+    local alt = DB().scrollAlt or {}
+    local okQ, removesQueues = pcall(WillAcceptInviteRemoveQueues)
+    local okG, inGroup = pcall(IsInGroup)
+    local why
+    if not (plain(inviterGUID) and inviterGUID == alt.guid) then why = "inviter " .. fmt(inviterGUID) .. " isn't the alt"
+    elseif isTank or isHealer or isDamage then why = "a role invite"
+    elseif questSession then why = "a quest-session invite"
+    elseif not (okQ and plain(removesQueues) and removesQueues == false) then why = "WillAcceptInviteRemoveQueues " .. fmt(removesQueues)
+    elseif not (okG and plain(inGroup) and inGroup == false) then why = "already in a group"
+    end
+    if why then
+        finish("accept", "left to the game: " .. why)
+        return
+    end
+    local mark = #blocked
+    local ok, err = pcall(AcceptGroup)
+    finish("accept", ok and "AcceptGroup called" or ("AcceptGroup THREW " .. tostring(err)))
+    C_Timer.After(1.5, function()
+        scrollLog("  after AcceptGroup: popups " .. popups() .. ", IsInGroup " .. call("IsInGroup")
+            .. ", blocked " .. blockedSince(mark))
+    end)
+end
+
+-- DeclineGroup called by anyone (PARTY_INVITE's OnHide when its own Accept
+-- wasn't used): that's what the accept trial must not cause.
+if type(rawget(_G, "DeclineGroup")) == "function" then
+    hooksecurefunc("DeclineGroup", function()
+        if DB().scrollOn then scrollLog("DeclineGroup called") end
+    end)
+end
+
+local recorder = CreateFrame("Frame")
+Probe:RegisterEvents(recorder, {
+    "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED",
+    "UNIT_SPELLCAST_INTERRUPTED", "CONFIRM_SUMMON", "CANCEL_SUMMON", "PARTY_INVITE_REQUEST",
+    "PARTY_INVITE_CANCEL", "GROUP_ROSTER_UPDATE", "LOADING_SCREEN_ENABLED", "LOADING_SCREEN_DISABLED",
+    "UI_ERROR_MESSAGE", "PLAYER_UPDATE_RESTING",
+})
+recorder:SetScript("OnEvent", function(_, event, ...)
+    if not DB().scrollOn then return end
+    if event:find("^UNIT_SPELLCAST_") then
+        local unit, spellID = ...
+        if event == "UNIT_SPELLCAST_SENT" then spellID = select(4, ...) else spellID = select(3, ...) end
+        if unit ~= "player" or not plain(spellID) or spellID ~= SCROLL_SPELL then return end
+        scrollLog(event .. " " .. SCROLL_SPELL)
+        DB().scrollLastCast = event
+        for _, t in pairs(trials) do if not t.done then t.castSeen[event] = true end end
+        return
+    end
+    if event == "CONFIRM_SUMMON" then
+        local reason, skipping = ...
+        scrollLog("CONFIRM_SUMMON reason " .. fmt(reason) .. ", skipping " .. fmt(skipping)
+            .. ", summoner " .. call("C_SummonInfo.GetSummonConfirmSummoner")
+            .. ", area " .. call("C_SummonInfo.GetSummonConfirmAreaName")
+            .. ", time left " .. call("C_SummonInfo.GetSummonConfirmTimeLeft")
+            .. ", reason (API) " .. call("C_SummonInfo.GetSummonReason")
+            .. ", PlayerCanTeleport " .. call("PlayerCanTeleport") .. ", combat " .. call("UnitAffectingCombat", "player"))
+        local db = DB()
+        if not live("confirm") and db.scrollReason == nil then
+            -- Step 1's summon, accepted by hand: what the trial will require.
+            local ok, summoner = pcall(C_SummonInfo.GetSummonConfirmSummoner)
+            db.scrollReason = plain(reason) and reason or nil
+            db.scrollSummoner = ok and plain(summoner) and summoner or nil
+            db.scrollCastBefore = db.scrollLastCast
+            scrollLog("  measured: reason " .. fmt(db.scrollReason) .. ", summoner " .. fmt(db.scrollSummoner)
+                .. ", cast event before it " .. fmt(db.scrollCastBefore))
+        end
+        C_Timer.After(0, function() scrollLog("  popups " .. popups()) end)
+        tryConfirm(reason, skipping)
+        return
+    end
+    if event == "PARTY_INVITE_REQUEST" then
+        scrollLog("PARTY_INVITE_REQUEST " .. describe(...) .. ", WillAcceptInviteRemoveQueues "
+            .. call("WillAcceptInviteRemoveQueues"))
+        tryAccept(...)
+        return
+    end
+    scrollLog(event .. (select("#", ...) > 0 and (" " .. describe(...)) or ""))
+end)
+
+local function trialDone(name)
+    local t = trials[name]
+    return t ~= nil and t.done, t and t.result or "waiting"
+end
+
+-- The measurement steps use the scroll from the bags with the alt targeted:
+-- the same target and use as Travel's macro, without arming Portal
+-- Roulette's own acceptance of Travel's summon (#63), which would take the
+-- summon these steps leave open or give to the probe's trial (Codex, #72).
+-- The last steps check the wheel's Travel itself.
+local BAG_USE = "Target your alt, then use a Scroll of Liminal Passage from your bags (not the wheel's"
+    .. " Travel, which accepts the summon itself)."
+
+Probe:Steps("scroll", {
+    title = "The Scroll of Liminal Passage: summon, invite, arrival, sleeping bag (#63)",
+    { text = "Get ready: your alt in your party, both of you in a city, your alt resting there, and at"
+        .. " least 4 scrolls in your bags. Press Start: the probe records from now on, even across a /reload.",
+      button = "Start",
+      run = function()
+          if InCombatLockdown() then error("leave combat first, then Retry", 0) end
+          local db = DB()
+          db.scroll, db.scrollOn = {}, true
+          db.scrollReason, db.scrollSummoner, db.scrollCastBefore, db.scrollLastCast = nil, nil, nil, nil
+          local full = rememberAlt()
+          snapshot("start")
+          return full
+      end },
+    { text = BAG_USE .. " When the game asks you to confirm the teleport, leave the dialog up: the probe"
+        .. " takes a screenshot of it.",
+      event = "CONFIRM_SUMMON", screenshot = "summon dialog" },
+    { text = "Type the dialog's exact text in the Note box. Then accept it yourself, and press Arrived once"
+        .. " you're there.",
+      button = "Arrived", run = function() snapshot("arrived 1") return "recorded" end },
+    { text = "Walk to another district of the same city (your alt stays put). Then press Arm: the probe will"
+        .. " confirm the next summon itself, once, only if it's your alt's and everything matches step 2.",
+      button = "Arm", run = function()
+          if DB().scrollReason == nil then error("step 2's summon wasn't recorded: go Back to it", 0) end
+          snapshot("before trip 2")
+          return arm("confirm")
+      end },
+    { text = BAG_USE .. " Don't click the dialog.", timeout = 90,
+      wait = function() return trialDone("confirm") end },
+    { text = "Did you teleport without clicking anything, and did the dialog go away by itself?",
+      ask = true, screenshot = "after the probe's confirm" },
+    { text = "Press Arrived once you're there.",
+      button = "Arrived", run = function() snapshot("arrived 2") return "recorded" end },
+    { text = "Leave the party now (/leave, or right-click your portrait).", timeout = 180,
+      wait = function() return not IsInGroup(), "still in a group" end },
+    { text = "Press Arm, then have your alt invite you. The probe accepts that invite itself, once, only if"
+        .. " it's an ordinary invite from your alt.",
+      button = "Arm", run = function() return arm("accept") end },
+    { text = "Waiting for your alt's invite.", timeout = 120,
+      wait = function() return trialDone("accept") end },
+    { text = "Did the invite popup go away by itself, and are you in the party?",
+      ask = true, screenshot = "after the probe's accept" },
+    { text = "Type /reload (or press Reload now).", reload = true },
+    { text = "Play a minute: open the wheel, move around, cast something. Then press Next.",
+      check = function() return #blocked == 0, "blocked since the /reload: " .. blockedSince(0) end },
+    { text = "Did any Lua error or \"interface action blocked\" message appear since the /reload?", ask = true },
+    { text = "Go into an inn and stand near the innkeeper, then press Record.",
+      button = "Record", run = function() snapshot("inn") return "recorded" end },
+    { text = "In a capital city, press Record.",
+      button = "Record", run = function() snapshot("capital") return "recorded" end },
+    { text = "Outdoors, away from any town, use a Cozy Sleeping Bag and rest in it for a moment, then press"
+        .. " Record.",
+      button = "Record", run = function() snapshot("sleeping bag, outdoors") return "recorded" end },
+    { text = "Still in the bag, with your alt resting in a city: " .. BAG_USE .. " Type the game's message,"
+        .. " if any, in the Note box. Did it teleport you?", ask = true },
+    { text = "Walk into the nearest ordinary inn with the bag's aura still up, then press Record.",
+      button = "Record", run = function() snapshot("inn, bag aura still up") return "recorded" end },
+    { text = BAG_USE .. " Type the game's message, if any, in the Note box. Did it teleport you?", ask = true },
+    { text = "Now the wheel itself: with both of you resting in a city, Travel to your alt from the wheel."
+        .. " Did you teleport without clicking the dialog, and did no blank dialog stay behind?",
+      ask = true, screenshot = "after the wheel's Travel" },
+    { text = "Press Stop to end the recording.",
+      button = "Stop", run = function()
+          snapshot("end")
+          DB().scrollOn = nil
+          return "stopped"
+      end },
+})
+
+------------------------------------------------------------
 -- Load and login: bind the log, record CVars every login (persistence check)
 ------------------------------------------------------------
 
@@ -1491,4 +1787,5 @@ boot:SetScript("OnEvent", function(_, event, name)
 end)
 
 NS._test = { Probe = Probe, missingClicks = missingClicks, runeCounts = runeCounts, -- the test seam, never on _G
-    countMacro = { create = createCountMacro, delete = deleteCountMacro, name = ourName, index = countMacroIndex } }
+    countMacro = { create = createCountMacro, delete = deleteCountMacro, name = ourName, index = countMacroIndex },
+    scroll = { arm = arm, trials = trials, tryConfirm = tryConfirm, tryAccept = tryAccept } }
