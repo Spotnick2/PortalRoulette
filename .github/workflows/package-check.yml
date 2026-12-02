@@ -58,6 +58,8 @@ jobs:
           echo "LIBGLASS=$RUNNER_TEMP/LibGlass" >> "$GITHUB_ENV"
           bash tests/fetch_external.sh Libs/LibShowcase-1.0 "$RUNNER_TEMP/LibShowcase"
           echo "LIBSHOWCASE=$RUNNER_TEMP/LibShowcase" >> "$GITHUB_ENV"
+          bash tests/fetch_external.sh Libs/LibSharedScrollsNetwork-3.0 "$RUNNER_TEMP/LibSharedScrollsNetwork"
+          echo "LIBSHAREDSCROLLS=$RUNNER_TEMP/LibSharedScrollsNetwork" >> "$GITHUB_ENV"
 
       # WoW runs Lua 5.1, so the tests do too. tests/run.ps1 is the Windows
       # entry point for the same files. Our own files only: the libraries are
@@ -153,6 +155,7 @@ jobs:
           rm -rf unpacked && mkdir unpacked && unzip -q "$zip" -d unpacked
           glass=PortalRoulette/Libs/LibGlass-1.0
           showcase=PortalRoulette/Libs/LibShowcase-1.0
+          scrolls=PortalRoulette/Libs/LibSharedScrollsNetwork-3.0
           {
             echo PortalRoulette/PortalRoulette.toc
             echo PortalRoulette/LICENSE
@@ -164,7 +167,7 @@ jobs:
             # The vendored libraries (committed; their .lua files are TOC
             # lines above) ship their notices.
             git ls-files 'Libs/*/LICENSE.txt' | sed 's|^|PortalRoulette/|'
-            for pair in "$glass|$LIBGLASS|LibGlass-1.0.xml" "$showcase|$LIBSHOWCASE|LibShowcase-1.0.xml"; do
+            for pair in "$glass|$LIBGLASS|LibGlass-1.0.xml" "$showcase|$LIBSHOWCASE|LibShowcase-1.0.xml" "$scrolls|$LIBSHAREDSCROLLS|lib.xml"; do
               IFS='|' read -r dir src xml <<< "$pair"
               echo "$dir/$xml"
               echo "$dir/LICENSE"
@@ -176,7 +179,7 @@ jobs:
             (cd "$LIBGLASS" && ls Media/*.tga) | sed "s|^|$glass/|"
           } | sort > expected.txt
           (cd unpacked && find . -type f | sed 's|^\./||' | sort) > actual.txt
-          echo "files expected: $(wc -l < expected.txt) (LibGlass $(grep -c "^$glass/" expected.txt), LibShowcase $(grep -c "^$showcase/" expected.txt))"
+          echo "files expected: $(wc -l < expected.txt) (LibGlass $(grep -c "^$glass/" expected.txt), LibShowcase $(grep -c "^$showcase/" expected.txt), LibSharedScrollsNetwork $(grep -c "^$scrolls/" expected.txt))"
           if ! diff -u expected.txt actual.txt; then
             echo "the package differs from the addon + libraries (- missing, + extra)"
             exit 1
@@ -190,7 +193,7 @@ jobs:
       - name: The packaged libraries are the pinned commits
         run: |
           bad=0
-          for pair in "LibGlass-1.0|$LIBGLASS" "LibShowcase-1.0|$LIBSHOWCASE"; do
+          for pair in "LibGlass-1.0|$LIBGLASS" "LibShowcase-1.0|$LIBSHOWCASE" "LibSharedScrollsNetwork-3.0|$LIBSHAREDSCROLLS"; do
             IFS='|' read -r name src <<< "$pair"
             lib=unpacked/PortalRoulette/Libs/$name
             while read -r f; do

@@ -13,6 +13,10 @@
     Tools\deploy.ps1, and only once the TOC loads them:
       - LibGlass-1.0     ($env:LIBGLASS or -LibGlass, else ..\LibGlass)
       - LibShowcase-1.0  ($env:LIBSHOWCASE or -LibShowcase, else ..\LibShowcase)
+    A third-party library has no deploy script: its shipped files are copied
+    from a sibling checkout that must be at the tag .pkgmeta pins:
+      - LibSharedScrollsNetwork-3.0  ($env:LIBSHAREDSCROLLS, else
+        ..\LibSharedScrollsNetwork; github.com/exeDavid/LibSharedScrollsNetwork)
 
     PortalRouletteProbe is a ForeverProbe module, so -Probe and -ProbeOnly
     deploy it through the ForeverProbe checkout's Tools\deploy.ps1 -Module
@@ -73,6 +77,38 @@ function Deploy-Library {
     if ($LASTEXITCODE -ne 0) { throw "$Name deploy refused; $AddonName was not touched" }
 }
 
+# A third-party library: the files the package ships (as .pkgmeta's ignore
+# list leaves them), copied from a checkout at the pinned tag. The folder is
+# replaced whole, so nothing stale stays.
+function Deploy-ExternalLibrary {
+    param([string]$Name, [string]$EnvValue, [string]$Folder, [string[]]$Files)
+    $toc = Get-Content (Join-Path $RepoRoot "$AddonName.toc") -Raw
+    if ($toc -notmatch [regex]::Escape("Libs\$Name")) { return }
+    $root = if ($EnvValue) { $EnvValue } else { Join-Path (Split-Path -Parent $RepoRoot) $Folder }
+    if (-not (Test-Path -LiteralPath (Join-Path $root ".git"))) {
+        throw "$Name checkout not found at $root. Clone it next to this repository."
+    }
+    $pkg = Get-Content (Join-Path $RepoRoot ".pkgmeta") -Raw
+    $m = [regex]::Match($pkg, "Libs/" + [regex]::Escape($Name) + ":\s*\r?\n\s*url: [^\r\n]+\r?\n\s*tag: (\S+)")
+    if (-not $m.Success) { throw "no tag pin for $Name in .pkgmeta" }
+    $tag = $m.Groups[1].Value
+    $head = git -C $root rev-parse HEAD
+    $pinned = git -C $root rev-parse "$tag^{commit}" 2>$null
+    if ($LASTEXITCODE -ne 0 -or $head -ne $pinned) {
+        throw "$Name checkout at $root is not at the pinned tag $tag (git -C $root checkout $tag)"
+    }
+    $dest = Join-Path $AddOnsPath "$AddonName\Libs\$Name"
+    if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
+    foreach ($f in $Files) {
+        $src = Join-Path $root $f
+        if (-not (Test-Path -LiteralPath $src)) { throw "$Name is missing $f at $tag" }
+        $target = Join-Path $dest $f
+        New-Item -ItemType Directory -Force (Split-Path -Parent $target) | Out-Null
+        Copy-Item -LiteralPath $src -Destination $target -Force
+    }
+    Write-Host "Deploying $Name $tag -> $dest ($($Files.Count) files)" -ForegroundColor Cyan
+}
+
 function Deploy-Addon {
     $dest = Join-Path $AddOnsPath $AddonName
     $files = Get-ShippedFiles
@@ -83,6 +119,9 @@ function Deploy-Addon {
     # Libraries first: a refusal there leaves the deployed addon untouched.
     Deploy-Library -Name "LibGlass-1.0" -Root $LibGlass -EnvValue $env:LIBGLASS -Folder "LibGlass"
     Deploy-Library -Name "LibShowcase-1.0" -Root $LibShowcase -EnvValue $env:LIBSHOWCASE -Folder "LibShowcase"
+    Deploy-ExternalLibrary -Name "LibSharedScrollsNetwork-3.0" -EnvValue $env:LIBSHAREDSCROLLS `
+        -Folder "LibSharedScrollsNetwork" `
+        -Files @("lib.xml", "LibSharedScrollsNetwork-3.0.lua", "LibStub\LibStub.lua", "LICENSE")
 
     Write-Host "Deploying $AddonName -> $dest" -ForegroundColor Cyan
     New-Item -ItemType Directory -Force $dest | Out-Null

@@ -17,7 +17,7 @@ check(toc:find("## X%-Wago%-ID: nKWwbZKE\n"), "Wago project ID is nKWwbZKE")
 
 local files = H.tocFiles("PortalRoulette.toc")
 for _, f in ipairs(files) do
-    if not f:find("^Libs/LibGlass") and not f:find("^Libs/LibShowcase") then
+    if not f:find("^Libs/LibGlass") and not f:find("^Libs/LibShowcase") and not f:find("^Libs/LibSharedScrollsNetwork") then
         check(io.open(f) ~= nil, "TOC file exists: " .. f)
     end
 end
@@ -38,6 +38,10 @@ end
 local ignore = assert(io.open(".gitignore")):read("*a")
 check(ignore:find("Libs/LibGlass%-1.0/"), "LibGlass is never committed")
 check(ignore:find("Libs/LibShowcase%-1.0/"), "LibShowcase is never committed")
+check(ignore:find("Libs/LibSharedScrollsNetwork%-3.0/"), "LibSharedScrollsNetwork is never committed")
+check(order["Libs/LibSharedScrollsNetwork-3.0/lib.xml"] and order["Libs/LibSharedScrollsNetwork-3.0/lib.xml"] < order["Core/Constants.lua"],
+    "LibSharedScrollsNetwork loads before the addon")
+check(order["Core/ScrollNetwork.lua"] and order["Data/Scroll.lua"] < order["Core/ScrollNetwork.lua"], "ScrollNetwork after Scroll")
 -- The .pkgmeta pins match the minimum library versions the code requires.
 local function needs(file)
     local src = assert(io.open(file)):read("*a")
@@ -47,6 +51,13 @@ local glassPin = tonumber(pkg:match("Libs/LibGlass%-1%.0:%s*url: [^\n]+\n%s*tag:
 local showcasePin = tonumber(pkg:match("Libs/LibShowcase%-1%.0:%s*url: [^\n]+\n%s*tag: r(%d+)"))
 check(glassPin and glassPin >= needs("UI/Skin.lua"), "LibGlass pin covers what Skin.lua needs")
 check(showcasePin and showcasePin >= needs("UI/Wheel/Presentation.lua"), "LibShowcase pin covers what Presentation.lua needs")
+-- LibSharedScrollsNetwork (third party, #64): pinned to a tag covering what
+-- Core/ScrollNetwork.lua needs; it ships lib.xml, its Lua, LibStub and LICENSE.
+local scrollsPin = tonumber(pkg:match("Libs/LibSharedScrollsNetwork%-3%.0:%s*url: https://github%.com/exeDavid/LibSharedScrollsNetwork\n%s*tag: r(%d+)"))
+check(scrollsPin and scrollsPin >= needs("Core/ScrollNetwork.lua"), "LibSharedScrollsNetwork pin covers what ScrollNetwork.lua needs")
+for _, f in ipairs({ "AGENTS.md", "README.md", "LibSharedScrollsNetwork-3.0.toc" }) do
+    check(pkg:find("- Libs/LibSharedScrollsNetwork-3.0/" .. f .. "\n", 1, true), ".pkgmeta ignores Libs/LibSharedScrollsNetwork-3.0/" .. f)
+end
 for _, lib in ipairs({ "LibGlass-1.0", "LibShowcase-1.0" }) do
     for _, sub in ipairs({ "tests", "docs", "Tools" }) do
         local line = "- Libs/" .. lib .. "/" .. sub .. "\n"
