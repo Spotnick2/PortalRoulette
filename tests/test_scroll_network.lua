@@ -199,12 +199,23 @@ C_SummonInfo.ConfirmSummon()
 eq(Net.trip.accepted, false, "ConfirmSummon on someone else's pending summon isn't the host's")
 WoW.summon = { summoner = "Kaleidria Kashmere" }
 WoW.fire("CANCEL_SUMMON")
--- The summon again, accepted (Blizzard's Accept or #63's call it), then
--- the loading screen, then standing near.
-WoW.positions.player = { 100, 100, 1454 }
+-- The host's summon still readable when the hook runs: accepted.
 WoW.fire("CONFIRM_SUMMON", 0, false)
 C_SummonInfo.ConfirmSummon()
-eq(Net.trip.accepted, true, "ConfirmSummon marks the host's summon accepted")
+eq(Net.trip.accepted, true, "ConfirmSummon with the host's summon still pending: accepted")
+WoW.fire("CANCEL_SUMMON")
+eq(Net.trip.state, "summoned", "(a cancel after acceptance keeps the watch)")
+Net.trip.state, Net.trip.accepted = "joined", false
+-- The summon again, accepted (Blizzard's Accept or #63's call it), with the
+-- client clearing the pending summon before the post-hook runs (Codex, #74),
+-- then the loading screen, then standing near.
+WoW.positions.player = { 100, 100, 1454 }
+WoW.fire("CONFIRM_SUMMON", 0, false)
+WoW.summonClearsOnConfirm = true
+C_SummonInfo.ConfirmSummon()
+WoW.summonClearsOnConfirm = nil
+eq(WoW.summon, nil, "(the client cleared the pending summon)")
+eq(Net.trip.accepted, true, "ConfirmSummon marks the host's summon accepted, even cleared by then")
 WoW.fire("LOADING_SCREEN_ENABLED")
 WoW.fire("LOADING_SCREEN_DISABLED")
 WoW.advance(1.1)

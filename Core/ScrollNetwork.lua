@@ -350,11 +350,19 @@ function Net:OnSummon()
     self:WatchArrival()
 end
 
--- C_SummonInfo.ConfirmSummon was called: the host's summon accepted, if it
--- is still the pending one now.
+-- C_SummonInfo.ConfirmSummon was called: the host's summon accepted.
+-- The identity was checked before the call, at CONFIRM_SUMMON: "summoned"
+-- means the latest prompt was the host's, since any other one drops it
+-- (OnSummon). The hook runs after the call, when the client may already have
+-- cleared the pending summon (not measured; Codex, #74), so a summoner that
+-- reads empty is that cleared summon. Only a readable other name refuses.
 function Net:OnSummonAccepted()
     local t = self.trip
-    if t and t.state == "summoned" and self:HostSummonPending() then t.accepted = true end
+    if not t or t.state ~= "summoned" then return end
+    local summonInfo = rawget(_G, "C_SummonInfo") or {}
+    local who = Net.Short(plain(summonInfo.GetSummonConfirmSummoner))
+    if who ~= nil and who ~= t.name then return end
+    t.accepted = true
 end
 
 function Net:OnLoaded()

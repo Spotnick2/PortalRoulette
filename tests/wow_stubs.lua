@@ -174,7 +174,12 @@ C_SummonInfo = {
     GetSummonConfirmSummoner = function() return WoW.summon and WoW.summon.summoner end,
     GetSummonConfirmAreaName = function() return WoW.summon and (WoW.summon.area or "Orgrimmar") end,
     GetSummonConfirmTimeLeft = function() return WoW.summon and (WoW.summon.timeLeft or 120) or 0 end,
-    ConfirmSummon = function() WoW.summonConfirmed = WoW.summonConfirmed + 1 end,
+    -- WoW.summonClearsOnConfirm: the pending summon is gone when the call
+    -- returns (what a post-hook would then read).
+    ConfirmSummon = function()
+        WoW.summonConfirmed = WoW.summonConfirmed + 1
+        if WoW.summonClearsOnConfirm then WoW.summon = nil end
+    end,
     CancelSummon = function() WoW.summonCancelled = (WoW.summonCancelled or 0) + 1 end,
 }
 function StaticPopup_Hide(which)
