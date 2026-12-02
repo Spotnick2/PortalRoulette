@@ -87,7 +87,36 @@ eq(called("Refresh false owner"), 1, "Refresh(false, owner) when it opens")
 check(not travel:IsShown(), "Travel's secure button is hidden in the Find view")
 eq(travel:GetAttribute("type1"), nil, "and cleared")
 check(picker.note:GetText():find("whispers your zone, level and class", 1, true), "the privacy note")
-eq(picker.hint:GetText(), "No one is listed right now", "no host yet")
+-- Not "no one" before the hosts had time to reply to the query (#64).
+eq(picker.hint:GetText(), "Looking for hosts…", "the query just went out: looking")
+WoW.advance(Net.LOOK_FOR - 1)
+eq(picker.hint:GetText(), "Looking for hosts…", "still looking just before LOOK_FOR")
+WoW.advance(1.1)
+eq(picker.hint:GetText(), "No one is listed right now", "no reply in LOOK_FOR: no host yet")
+-- (These reopenings add Refresh/Release calls the counts below don't expect.)
+local mark = #lib.calls
+-- Opened before the channel is joined: the query waits for it, and the wait
+-- for replies starts once connected.
+click(picker.switch)
+lib.connected = false
+click(picker.switch)
+eq(picker.hint:GetText(), "Joining the network…", "not connected yet: joining")
+WoW.advance(Net.LOOK_FOR + 1)
+eq(picker.hint:GetText(), "Joining the network…", "still joining")
+lib.connected = true
+fire("ConnectionChanged", true)
+eq(picker.hint:GetText(), "Looking for hosts…", "connected: the query is out, looking")
+WoW.advance(Net.LOOK_FOR + 0.1)
+eq(picker.hint:GetText(), "No one is listed right now", "then no host")
+-- No query sent (throttled, or past the library's first 90 s): the list is
+-- what's known already.
+click(picker.switch)
+local refresh = lib.Refresh
+lib.Refresh = function() return false end
+click(picker.switch)
+eq(picker.hint:GetText(), "No one is listed right now", "no query out: no looking")
+lib.Refresh = refresh
+for i = #lib.calls, mark + 1, -1 do table.remove(lib.calls, i) end
 eq(called("SetOpen") + called("SetInviteCheck") + called("SetAudience"), 0, "never lists the player as a host")
 
 -- Hosts appear.

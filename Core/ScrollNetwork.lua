@@ -35,6 +35,7 @@ Net.ASK_WINDOW = 60     -- seconds from Ask in which the host's invite is taken
 Net.ARRIVE_RANGE = 40   -- yards from the host that count as arrived
 Net.ARRIVE_WAIT = 150   -- seconds after the host's summon to watch for arrival
 Net.JOIN_WAIT = 15      -- seconds after accepting the invite for the host to show in the roster
+Net.LOOK_FOR = 5        -- seconds after the "who's listed" query goes out: hosts reply within 2 s
 
 local function trace(text)
     if ns.Roulette and ns.Roulette.Trace then ns.Roulette:Trace("network: " .. text) end
@@ -90,7 +91,7 @@ function Net:Hook(lib)
     local reg = lib.RegisterCallback
     if type(reg) ~= "function" then return end
     pcall(reg, Net, "HostsChanged", function() Net:Changed("hosts") end)
-    pcall(reg, Net, "ConnectionChanged", function() Net:Changed("connection") end)
+    pcall(reg, Net, "ConnectionChanged", function() Net:OnConnection() Net:Changed("connection") end)
     pcall(reg, Net, "Answered", function(_, name, yes, detail) Net:OnAnswered(name, yes, detail) end)
 end
 
@@ -102,16 +103,40 @@ function Net:StartBrowsing(preview)
     if not lib then return false end
     self:Hook(lib)
     self.browsing = true
-    pcall(lib.Refresh, lib, false, Net)
+    local ok, asked = pcall(lib.Refresh, lib, false, Net)
+    -- Refresh true: the "who's listed" query went out, or waits for the
+    -- channel (the library sends it on joining). False: an earlier one
+    -- answered already (30 s throttle), or the list is the hosts' beacons.
+    self.queryOut, self.queryAt = ok and asked == true, nil
+    self:OnConnection()
     trace("browsing")
     return true
+end
+
+-- The query leaves once the channel is joined: replies are awaited for
+-- LOOK_FOR from then, and the view redrawn when that ends.
+function Net:OnConnection()
+    if not self.browsing or not self.queryOut or self.queryAt then return end
+    if not self:Connection() then return end
+    local at = GetTime()
+    self.queryAt = at
+    C_Timer.After(self.LOOK_FOR, function()
+        if Net.browsing and Net.queryAt == at then Net:Changed("looking") end
+    end)
+end
+
+-- Replies to our query may still be on their way (the Find view says
+-- "Looking for hosts…" instead of "No one is listed right now").
+function Net:Looking()
+    if not self.browsing or not self.queryOut then return false end
+    return self.queryAt == nil or GetTime() - self.queryAt < self.LOOK_FOR
 end
 
 -- The Find view closed: the library leaves its channel 30 s after the last
 -- owner lets go, unless a trip is under way.
 function Net:StopBrowsing()
     if not self.browsing then return end
-    self.browsing = false
+    self.browsing, self.queryOut, self.queryAt = false, false, nil
     local lib = self:Lib()
     if lib then pcall(lib.Release, lib, Net) end
     trace("released")

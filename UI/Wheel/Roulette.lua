@@ -947,6 +947,7 @@ function Roulette:FindState(query)
     end
     local f = { hosts = Net:Hosts() }
     f.connected, f.connWhy = Net:Connection()
+    f.looking = Net:Looking()
     local selected
     for _, h in ipairs(f.hosts) do
         if h.name == self.hostSelected then selected = h end

@@ -48,6 +48,11 @@ class to that host.") and in the README:
   public on that channel and names the sender. The view calls `Refresh(false, owner)` when it opens
   and `Release(owner)` when it closes. The library leaves 30 s after the last hold, unless a trip
   is under way.
+  - The list fills by itself: hosts reply to the query within 2 s, and every listed host beacons
+    every 90 s (dropped after 200 s unheard). The library sends the query at most every 30 s and
+    only in its first 90 s on the channel, so the view has no Refresh button.
+  - While replies to our query may still come (`LOOK_FOR`, 5 s from when it leaves, which is once
+    the channel is joined), an empty list reads "Looking for hosts…", not "No one is listed".
 - **Ask** whispers the mage's zone, level and class to the one host chosen.
 - **Cancel** and **Arrived** tell that host the trip was dropped or completed.
 

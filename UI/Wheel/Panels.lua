@@ -859,7 +859,8 @@ function Panels.UpdateHostPicker(p, r, f)
         if not f.connected then
             hint = CONNECTION_TEXT[f.connWhy or "joining"] or ("The network is unavailable (" .. tostring(f.connWhy) .. ")")
         elseif #hosts == 0 then
-            hint = "No one is listed right now"
+            -- Not before the hosts had time to reply to our query.
+            hint = f.looking and "Looking for hosts…" or "No one is listed right now"
         else
             hint = "Choose a host (" .. #hosts .. " listed" .. (maxOffset > 0 and ", scroll for more" or "") .. ")"
         end
