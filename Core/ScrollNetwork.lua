@@ -167,12 +167,16 @@ function Net:Ask(host, r)
     return true
 end
 
--- The player stops: the host is told, the trip ends.
+-- A trip the host still expects us on: they're told when it's dropped. After
+-- a no, an arrival or being removed, there's nothing to tell.
+local LIVE = { asking = true, yes = true, joining = true, joined = true, summoned = true }
+
+-- The player stops: the host is told (a live trip), the trip ends.
 function Net:Cancel()
     local t = self.trip
     if not t then return end
     self.trip = nil
-    if t.state ~= "arrived" then
+    if LIVE[t.state] then
         local lib = self:Lib()
         if lib then pcall(lib.Cancel, lib, t.full) end
     end

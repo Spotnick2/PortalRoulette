@@ -130,6 +130,15 @@ Options → AddOns → Portal Roulette:
   you travel. **Travel** targets the member you picked, and leaves them targeted.
 - The scroll works as a summon from the member you picked. Portal Roulette accepts that summon for
   you, once, so you travel without a second click. Any other summon still asks you.
+- **Find a host**, in the scroll's picker, lists players resting in an inn or a city who welcome a
+  mage. They come from a network that several addons share (LibSharedScrollsNetwork). Pick one
+  and **Ask**: if they say yes, their invite is accepted for you, and **Travel** takes you there.
+  - While the view is open, Portal Roulette is on the network's hidden chat channel, where the
+    "who's listed" query is public and shows your name.
+  - **Ask** whispers your zone, level and class to that one host.
+  - Portal Roulette never lists you as a host.
+  - Only an ordinary invite from the host you asked is accepted for you, within a minute.
+  - Leaving the group is your own click.
 - City music takes the place of the zone's music while you hover a destination, and the zone's
   music comes back when you leave it. With the game's music off, it plays only if you tick *Even
   with the game's music off*.

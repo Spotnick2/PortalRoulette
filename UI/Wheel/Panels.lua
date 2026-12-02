@@ -678,6 +678,7 @@ local function newRow(p, i)
     row.check:SetVertexColor(scrollColor(1))
     row:SetScript("OnClick", function(self)
         if self.member and self.member.online and p.onPick then p.onPick(self.member.guid) end
+        if self.host and p.onPickHost then p.onPickHost(self.host.name) end
     end)
     row:SetScript("OnEnter", function(self) self.hovered = true Panels.PaintRow(self, p.selected) end)
     row:SetScript("OnLeave", function(self) self.hovered = false Panels.PaintRow(self, p.selected) end)
@@ -685,13 +686,16 @@ local function newRow(p, i)
 end
 
 -- A row's look: restrained teal and a check when selected, quieter offline.
+-- A row is a party member (selected by GUID) or a listed host (#64,
+-- selected by name).
 function Panels.PaintRow(row, selected)
-    local m = row.member
-    local on = m and selected == m.guid
+    local m, h = row.member, row.host
+    local on = (m and selected == m.guid) or (h and selected == h.name)
+    local live = (m and m.online) or h
     if on then
         row.bg:SetVertexColor(scrollColor(0.22))
     else
-        row.bg:SetVertexColor(1, 1, 1, row.hovered and m and m.online and 0.08 or 0.035)
+        row.bg:SetVertexColor(1, 1, 1, row.hovered and live and 0.08 or 0.035)
     end
     row.edge:SetShown(on and true or false)
     row.check:SetShown(on and true or false)
@@ -699,13 +703,19 @@ function Panels.PaintRow(row, selected)
 end
 
 --   onPick(guid), onClose(): the wheel's handlers.
-function Panels.CreateScrollPicker(root, onPick, onClose)
+-- handlers: onPick(guid), onClose(), and for the Find view (#64)
+-- onView(view), onPickHost(name), onAction(), findState() -> its state.
+function Panels.CreateScrollPicker(root, onPick, onClose, handlers)
+    handlers = handlers or {}
     local p = CreateFrame("Frame", nil, root)
     p:SetSize(PICK_W, 200)
     p:SetFrameLevel(root:GetFrameLevel() + 70)
     p:EnableMouse(true) -- clicks on the panel never reach the wheel below
     p:SetClampedToScreen(true)
     p.onPick, p.onClose = onPick, onClose
+    p.onView, p.onPickHost, p.onAction, p.findState = handlers.onView, handlers.onPickHost, handlers.onAction,
+        handlers.findState
+    p.view, p.offset = "party", 0
     p.glass = Skin:Pill(p)
     local body = CONFIRM_BODY
     Skin:SetBodyTint(p.glass, body[1], body[2], body[3], body[4])
@@ -736,6 +746,27 @@ function Panels.CreateScrollPicker(root, onPick, onClose)
     close:SetScript("OnLeave", function() x:SetTextColor(1, 1, 1, 0.6) end)
     close:SetScript("OnClick", function() if p.onClose then p.onClose() end end)
     p.close = close
+    -- The view switch (#64): "Find a host" in the Party view, "Party" in the
+    -- Find view. Hidden when the network can't be used (no library, preview).
+    local switch = CreateFrame("Button", nil, content)
+    switch:SetSize(80, 18)
+    switch:SetPoint("RIGHT", close, "LEFT", -4, 0)
+    switch.label = Skin:Font(switch, 11, "RIGHT")
+    switch.label:SetPoint("RIGHT")
+    switch.label:SetTextColor(scrollColor(0.95))
+    switch:SetScript("OnEnter", function(self) self.label:SetTextColor(1, 1, 1, 1) end)
+    switch:SetScript("OnLeave", function(self) self.label:SetTextColor(scrollColor(0.95)) end)
+    switch:SetScript("OnClick", function()
+        if p.onView then p.onView(p.view == "find" and "party" or "find") end
+    end)
+    p.switch = switch
+    -- More than PICK_ROWS hosts: the mouse wheel pages through them.
+    p:EnableMouseWheel(true)
+    p:SetScript("OnMouseWheel", function(_, delta)
+        if p.view ~= "find" then return end
+        p.offset = math.max(0, (p.offset or 0) - delta)
+        if p.onScroll then p.onScroll() end
+    end)
 
     p.hint = Skin:Font(content, 11, "LEFT")
     p.hint:SetPoint("TOPLEFT", p.title, "BOTTOMLEFT", 0, -6)
@@ -765,14 +796,122 @@ function Panels.CreateScrollPicker(root, onPick, onClose)
     p.uses = Skin:Font(content, 10, "CENTER")
     p.uses:SetTextColor(1, 1, 1, 0.55)
     p.uses:SetText("Uses 1 scroll")
+    -- The Find view's action (Ask, Cancel, Leave group): a plain button laid
+    -- over Travel's look. Travel's secure button is cleared and hidden in that
+    -- view (Roulette:SyncSecure), so the two never share the spot.
+    local action = CreateFrame("Button", nil, content)
+    action:SetAllPoints(look)
+    action:SetScript("OnClick", function() if p.onAction then p.onAction() end end)
+    action:Hide()
+    p.action = action
     p:Hide()
     return p
+end
+
+-- A listed host's line under their name: town, district, and how long
+-- they've been listed.
+local function hostWhere(h)
+    local parts = {}
+    if h.zone and h.zone ~= "" then parts[#parts + 1] = h.zone end
+    if h.subzone and h.subzone ~= "" then parts[#parts + 1] = h.subzone end
+    local since = tonumber(h.since)
+    if since then
+        local mins = math.max(0, math.floor((time() - since) / 60))
+        parts[#parts + 1] = mins < 1 and "just now" or (mins .. " min")
+    end
+    return table.concat(parts, " · ")
+end
+Panels.HostWhere = hostWhere
+
+local CONNECTION_TEXT = {
+    joining = "Joining the network…",
+    slots = "No free chat channel for the network",
+    idle = "Joining the network…",
+    password = "The network's channel is locked",
+    banned = "Shut out of the network's channel",
+    left = "Joining the network…",
+    nolib = "The network isn't available",
+}
+
+-- The Find view (#64): hosts listed on the shared network, Ask, the trip's
+-- state. `f` is Roulette's state: { hosts, selected (name), trip,
+-- connected, connWhy, blocker, hint, actionLabel, actionLive }.
+function Panels.UpdateHostPicker(p, r, f)
+    p.title:SetText("Find a host")
+    p.switch.label:SetText("Party")
+    local hosts = f.hosts or {}
+    local maxOffset = math.max(0, #hosts - PICK_ROWS)
+    p.offset = math.min(p.offset or 0, maxOffset)
+    local hint = f.hint
+    if not hint then
+        if not f.connected then
+            hint = CONNECTION_TEXT[f.connWhy or "joining"] or ("The network is unavailable (" .. tostring(f.connWhy) .. ")")
+        elseif #hosts == 0 then
+            hint = "No one is listed right now"
+        else
+            hint = "Choose a host (" .. #hosts .. " listed" .. (maxOffset > 0 and ", scroll for more" or "") .. ")"
+        end
+    end
+    p.hint:SetText(hint)
+    p.hint:SetTextColor(1, 1, 1, f.warn and 1 or 0.8)
+    if f.warn then local w = ns.Colors.WARN p.hint:SetTextColor(w[1], w[2], w[3], 1) end
+
+    local shown = math.min(#hosts - p.offset, PICK_ROWS)
+    for i, row in ipairs(p.rows) do
+        local h = hosts[p.offset + i]
+        row.member, row.host = nil, h
+        if h then
+            setClassIcon(row.icon, h.class)
+            row.name:SetText(h.name or h.full or "?")
+            row.name:SetTextColor(classRGB(h.class))
+            row.class:SetText(hostWhere(h))
+            row:Show()
+        else
+            row:Hide()
+        end
+        Panels.PaintRow(row, f.selected)
+    end
+    shown = math.max(shown, 0)
+    local rowsH = shown > 0 and (shown * ROW_H + (shown - 1) * ROW_GAP) or 0
+    p.note:SetText("Browsing joins a shared hidden channel. Ask whispers your zone, level and class to that host.")
+    p.note:ClearAllPoints()
+    p.note:SetPoint("TOP", p.hint, "BOTTOM", 0, -(rowsH + 14))
+    p.note:SetPoint("LEFT", p, "LEFT", PICK_PAD, 0)
+    p.travelLook:ClearAllPoints()
+    p.travelLook:SetPoint("TOP", p.note, "BOTTOM", 0, -8)
+    p.travelLook:SetPoint("LEFT", p, "LEFT", (PICK_W - TRAVEL_W) / 2, 0)
+    p.uses:ClearAllPoints()
+    p.uses:SetPoint("TOP", p.travelLook, "BOTTOM", 0, -3)
+    p.uses:SetText(f.caption or "")
+
+    local live = f.actionLive and true or false
+    p.travelLook.label:SetText(f.actionLabel or "Ask")
+    Skin:SetBodyTint(p.travelLook.glass, scrollColor(live and 0.45 or 0.12))
+    p.travelLook.label:SetTextColor(1, 1, 1, live and 1 or 0.45)
+    p.travelLook:SetAlpha(live and 1 or 0.7)
+    p.action:SetShown(true)
+    p.action:EnableMouse(live)
+    p.live = false -- Travel is never live in this view
+    local hintH = math.min(HINT_LINES * HINT_LINE_H, math.max(HINT_LINE_H, p.hint:GetStringHeight() or 0))
+    p.hint:SetHeight(hintH)
+    p:SetHeight(10 + 18 + 6 + hintH + 6 + rowsH + 14 + 28 + 8 + TRAVEL_H + 3 + 12 + 10)
+    return false
 end
 
 -- Fill the picker from the scroll's state (Scroll:Resolve) and the selected
 -- member's GUID; returns whether Travel is live. `refusal` is the game's own
 -- answer to the last Travel, shown in place of the hint until the next one.
 function Panels.UpdateScrollPicker(p, r, selected, refusal)
+    if p.view == "find" and p.findState then
+        return Panels.UpdateHostPicker(p, r, p.findState())
+    end
+    p.title:SetText("Join party member")
+    p.switch.label:SetText(p.findState and p.findState("available") and "Find a host" or "")
+    p.switch:SetShown(p.findState ~= nil and p.findState("available") == true)
+    p.action:Hide()
+    p.note:SetText("Both players must be resting at an inn or city.")
+    p.uses:SetText("Uses 1 scroll")
+    for _, row in ipairs(p.rows) do row.host = nil end
     p.selected = selected
     local members = r.members or {}
     local hint

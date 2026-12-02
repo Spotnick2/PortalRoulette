@@ -134,7 +134,15 @@ function Roulette:Create()
     -- Yes): only that button uses the scroll.
     self.scrollPicker = Panels.CreateScrollPicker(root,
         function(guid) Roulette:PickMember(guid) end,
-        function() Roulette:HideScrollPicker() end)
+        function() Roulette:HideScrollPicker() end,
+        -- Its Find view (#64): hosts on the shared network.
+        {
+            onView = function(view) Roulette:SetPickerView(view) end,
+            onPickHost = function(name) Roulette:PickHost(name) end,
+            onAction = function() Roulette:OnHostAction() end,
+            findState = function(query) return Roulette:FindState(query) end,
+        })
+    self.scrollPicker.onScroll = function() Roulette:UpdatePicker() end
     local travel = SA.Create(root, "PortalRouletteScrollTravel")
     travel:SetFrameLevel(self.scrollPicker:GetFrameLevel() + 20)
     -- PreClick and PostClick run around the secure action on BOTH edges
@@ -342,17 +350,19 @@ function Roulette:SyncSecure()
         local picker = self.scrollPicker
         local actions = {}
         local r = self.scroll
-        if not preview and picker:IsShown() and r and r.state == "ready" then
+        -- Never in the Find view (#64): its own action button sits there.
+        if not preview and picker:IsShown() and picker.view ~= "find" and r and r.state == "ready" then
             local unit, m = ns.Scroll:UnitOf(self.scrollSelected, r.members)
             if unit and m.online then
                 actions[1] = { type = "macro", macrotext = ns.Scroll:TravelMacro(unit) }
             end
         end
         SA.Apply(self.scrollTravel, actions)
-        if picker:IsShown() then
+        local party = picker:IsShown() and picker.view ~= "find"
+        if party then
             Panels.AlignSecure(self.scrollTravel, picker.travelLook, self.root)
         end
-        self.scrollTravel:SetShown(picker:IsShown())
+        self.scrollTravel:SetShown(party)
     end
 end
 
@@ -850,6 +860,11 @@ function Roulette:ShowScrollPicker()
     end
     local picker = self.scrollPicker
     self.scrollError, self.travelAttempt = nil, nil -- a fresh opening
+    -- A trip under way reopens on the Find view (#64).
+    local t = ns.ScrollNetwork.trip
+    picker.view = (t and (t.state == "asking" or t.state == "yes" or t.state == "joining")
+        and self:FindState("available")) and "find" or "party"
+    if picker.view == "find" then ns.ScrollNetwork:StartBrowsing(self.preview) end
     Panels.UpdateScrollPicker(picker, self.scroll, self.scrollSelected)
     Panels.PlaceScrollPicker(picker, node)
     picker:Show()
@@ -865,6 +880,7 @@ function Roulette:HideScrollPicker()
     end
     self.travelAttempt = nil -- closed: no answer is waited for any more
     picker:Hide()
+    ns.ScrollNetwork:StopBrowsing() -- a trip under way carries on (#64)
     local node = self.bonusSlots and self.bonusSlots.scroll
     if node then
         Node.SetHover(node, false)
@@ -877,6 +893,148 @@ function Roulette:HideScrollPicker()
         -- Under lockdown its attributes can't change: it stays (inert, its
         -- macro is [nocombat]) until combat ends, then goes (Codex, #60).
         self.travelPendingClear = true
+    end
+end
+
+------------------------------------------------------------
+-- The picker's Find view (#64): hosts on the shared network
+------------------------------------------------------------
+
+function Roulette:UpdatePicker()
+    local picker = self.scrollPicker
+    if picker and picker:IsShown() and self.scroll then
+        Panels.UpdateScrollPicker(picker, self.scroll, self.scrollSelected, self.scrollError)
+    end
+end
+
+-- Out of combat only: it shows or hides Travel's secure button.
+function Roulette:SetPickerView(view)
+    local picker = self.scrollPicker
+    if InCombatLockdown() or not picker:IsShown() then return end
+    if view == "find" and not self:FindState("available") then return end
+    picker.view, picker.offset = view, 0
+    self.scrollError, self.travelAttempt = nil, nil
+    if view == "find" then
+        ns.ScrollNetwork:StartBrowsing(self.preview)
+    else
+        ns.ScrollNetwork:StopBrowsing()
+    end
+    self:UpdatePicker()
+    SA.RunSyncs()
+end
+
+function Roulette:PickHost(name)
+    self.hostSelected = name
+    self:UpdatePicker()
+end
+
+local NO_TEXT = {
+    closed = "isn't listed any more", unlisted = "isn't listed any more", rest = "isn't resting",
+    combat = "is in a fight", busy = "is busy", no = "said no", noanswer = "didn't answer",
+    offline = "is offline",
+}
+local BLOCKED_TEXT = {
+    grouped = "Leave your group to join a host", notresting = "Rest at an inn or in a city first",
+    bag = "Sleeping bags don't count: rest at an inn or in a city", noscrolls = "No scrolls in bags",
+    combat = "Not in combat",
+}
+
+-- What the Find view shows. FindState("available"): whether it can be used.
+function Roulette:FindState(query)
+    local Net = ns.ScrollNetwork
+    if query == "available" then
+        return not self.preview and Net:Available()
+    end
+    local f = { hosts = Net:Hosts() }
+    f.connected, f.connWhy = Net:Connection()
+    local selected
+    for _, h in ipairs(f.hosts) do
+        if h.name == self.hostSelected then selected = h end
+    end
+    f.selected = selected and selected.name or nil
+    local t = Net.trip
+    local blocker = Net:AskBlocker(self.scroll)
+    local state = t and t.state
+    if state == "asking" then
+        local left = math.max(0, math.ceil(30 - (GetTime() - t.at)))
+        f.hint = "Asking " .. t.name .. "… (" .. left .. " s)"
+        f.actionLabel, f.actionLive = "Cancel", true
+    elseif state == "yes" then
+        f.hint = t.invitePending and ("Accept " .. t.invitePending .. "'s invite yourself")
+            or (t.name .. " said yes" .. (t.leader and (": " .. t.leader .. " sends the invite") or ": waiting for the invite"))
+        f.actionLabel, f.actionLive = "Cancel", true
+    elseif state == "joining" then
+        f.hint = "Joining " .. t.name .. "'s party…"
+        f.actionLabel, f.actionLive = "Cancel", true
+    elseif state == "joined" or state == "summoned" then
+        f.hint = t.name .. " is in your party: Travel from the Party view"
+        f.actionLabel, f.actionLive = "Leave group", true
+    elseif state == "arrived" then
+        f.hint = "You arrived at " .. t.name .. "'s"
+        f.actionLabel, f.actionLive = "Leave group", true
+    elseif state == "left" then
+        f.hint, f.warn = t.name .. " removed you from the party", true
+        f.actionLabel, f.actionLive = "Leave group", true
+    else
+        if state == "no" then
+            f.hint, f.warn = t.name .. " " .. (NO_TEXT[t.why] or "said no"), true
+        elseif blocker and blocker ~= "asking" and blocker ~= "preview" then
+            f.hint = BLOCKED_TEXT[blocker]
+        end
+        f.actionLabel = selected and ("Ask " .. selected.name) or "Ask"
+        f.actionLive = selected ~= nil and blocker == nil and f.connected
+    end
+    return f
+end
+
+-- The Find view's button: Ask the chosen host, Cancel the trip, or leave the
+-- group the trip made. Never in combat.
+function Roulette:OnHostAction()
+    if InCombatLockdown() then return end
+    local Net = ns.ScrollNetwork
+    local f = self:FindState()
+    if not f.actionLive then return end
+    local t = Net.trip
+    local state = t and t.state
+    if state == "asking" or state == "yes" or state == "joining" then
+        Net:Cancel()
+    elseif state == "joined" or state == "summoned" or state == "arrived" or state == "left" then
+        Net:LeaveGroup()
+    else
+        for _, h in ipairs(f.hosts) do
+            if h.name == self.hostSelected then
+                Net:Ask(h, self.scroll)
+                break
+            end
+        end
+    end
+    if ns.Sound then ns.Sound:Play("NodeClick") end
+    self:UpdatePicker()
+end
+
+-- The network or the trip changed. The host's invite accepted and the host
+-- in the party: the Party view, with them chosen, ready for Travel.
+function Roulette:OnNetworkChange(what)
+    local Net = ns.ScrollNetwork
+    local t = Net.trip
+    if what == "joined" and t and t.guid then
+        self.scrollSelected = t.guid
+        if self.root then self:RefreshScroll() end
+        if self.scrollPicker:IsShown() and not InCombatLockdown() then
+            self:SetPickerView("party")
+            self:PickMember(t.guid)
+            return
+        end
+    end
+    self:UpdatePicker()
+    -- The countdown while asking.
+    if t and t.state == "asking" and self.scrollPicker:IsShown() and not self.netTick then
+        self.netTick = true
+        C_Timer.After(1, function()
+            Roulette.netTick = nil
+            local trip = ns.ScrollNetwork.trip
+            if trip and trip.state == "asking" then Roulette:OnNetworkChange("tick") end
+        end)
     end
 end
 
@@ -1185,6 +1343,8 @@ function Roulette:Initialize()
     local Events = ns.Events
     ns.Music:Initialize()
     ns.Scroll:Initialize() -- the summon that follows Travel (#63)
+    ns.ScrollNetwork:Initialize() -- "Find a host" (#64)
+    ns.ScrollNetwork.onChange = function(what) Roulette:OnNetworkChange(what) end
     local function refresh()
         if Roulette.root then Roulette:Refresh() end
     end

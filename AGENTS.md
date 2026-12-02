@@ -52,7 +52,9 @@ the dev probe (`Tools/PortalRouletteProbe`, `/fp pr`) before code relies on it.
 - Deploy: `pwsh Tools/deploy.ps1` (`-Probe` adds the dev probe, `-ProbeOnly` deploys just the probe).
   - It deploys to `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns`.
   - It copies git-tracked files only, never untracked scratch folders.
-  - It deploys embedded libraries from sibling checkouts (`..\LibGlass`, `..\LibShowcase`).
+  - It deploys embedded libraries from sibling checkouts (`..\LibGlass`, `..\LibShowcase`, and
+    `..\LibSharedScrollsNetwork`, a clone of github.com/exeDavid/LibSharedScrollsNetwork that must
+    be at the `.pkgmeta` tag).
   - `-Probe` and `-ProbeOnly` deploy ForeverProbe, then the probe, through ForeverProbe's
     `Tools\deploy.ps1 -Module` (`$env:FOREVERPROBE`, else `..\ForeverProbe`), which checks and stamps it.
 - In game, `/reload` loads everything a deploy brings, a new addon folder, textures and TOC changes
@@ -118,6 +120,13 @@ the dev probe (`Tools/PortalRouletteProbe`, `/fp pr`) before code relies on it.
       gamepad UI is off (GlassPearls#171's taint gates).
     - **A Cozy Sleeping Bag** rests the player, but the scroll refuses it. Its aura 1331671 makes the
       node "Sleeping bags don't count" and leaves Travel inert. The picker's hint wraps to three lines.
+    - **Find a host** (#64, `Core/ScrollNetwork.lua`, `docs/SCROLL-NETWORK.md`): the picker's second
+      view lists hosts from LibSharedScrollsNetwork-3.0. Traveller only: never `SetOpen`,
+      `SetInviteCheck` or `SetAudience`. It browses only while the view is open (`Refresh`/`Release`
+      with an owner). One Ask at a time. The asked host's own ordinary invite is accepted within our
+      60 s window, then the Party view and Travel finish the trip. `Arrived` is sent once, on a summon
+      from the host and standing near them. Leave group is the player's click. Travel's secure
+      button is cleared and hidden in that view, and its own action button is a plain one.
   - **Center:** a smart hearth orb (Hearthstone, then Crumbling Hearthstone, then owned hearth toys)
     with a cooldown arc and the bind location.
   - **Reagent strip** under the disc: Rune of Teleportation and Rune of Portals counts (reagent bag
@@ -174,7 +183,8 @@ the dev probe (`Tools/PortalRouletteProbe`, `/fp pr`) before code relies on it.
 - Animations are AnimationGroups on visual frames. Keep them tasteful and light (fade, slight scale,
   slow rotation, sheen).
 - Embedded libraries live in `Libs\` (gitignored, pinned in `.pkgmeta`): LibGlass-1.0,
-  LibShowcase-1.0, LibStub, CallbackHandler, LibDataBroker, LibDBIcon.
+  LibShowcase-1.0, LibSharedScrollsNetwork-3.0 (third party, MIT, r9, #64), LibStub, CallbackHandler,
+  LibDataBroker, LibDBIcon.
 
 ## Media
 - Addon TGAs live in `Media\`. Generated art comes from scripts in `Tools\`: never hand-edit a

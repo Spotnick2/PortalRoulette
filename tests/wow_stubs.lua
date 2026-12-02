@@ -202,6 +202,22 @@ function Methods.GetStringHeight(fs)
     if (fs._maxLines or 0) > 0 then h = math.min(h, fs._maxLines * 14) end
     return h
 end
+-- "Find a host" (#64): names without realms, positions, the party invite.
+function Ambiguate(name) return (tostring(name):gsub("%-.*$", "")) end
+-- WoW.positions[unit] = { x, y, mapID }; nil when unknown.
+WoW.positions = {}
+function UnitPosition(unit)
+    local p = WoW.positions[unit]
+    if p then return p[1], p[2], 0, p[3] end
+end
+WoW.groupAccepted = 0
+function AcceptGroup() WoW.groupAccepted = WoW.groupAccepted + 1 end
+function WillAcceptInviteRemoveQueues() return WoW.removesQueues == true end
+C_PartyInfo = rawget(_G, "C_PartyInfo") or {}
+C_PartyInfo.LeaveParty = function()
+    WoW.leftParty = (WoW.leftParty or 0) + 1
+    WoW.inGroup, WoW.party = false, {}
+end
 -- The gamepad UI (WoW.gamepad), off by default.
 InputUtil = rawget(_G, "InputUtil") or {}
 InputUtil.IsGamepadUIEnabled = function() return WoW.gamepad == true end

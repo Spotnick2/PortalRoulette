@@ -11,6 +11,12 @@
 - Fixed: the game's refusal is no longer cut off in the party picker. It wraps onto up to three
   lines.
 - Fixed: party members show their full name, so two with the same first name can be told apart.
+- New: **Find a host.** The scroll's picker can list players resting in an inn or a city who
+  welcome a mage, from a network several addons share. Ask one, and if they say yes, their invite
+  is accepted for you and Travel takes you there.
+  - While the view is open, you're on the network's hidden chat channel. Ask whispers your zone,
+    level and class to the host you picked.
+  - Portal Roulette never lists you as a host.
 
 ## v1.5.0
 
