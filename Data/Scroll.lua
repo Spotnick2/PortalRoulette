@@ -204,6 +204,14 @@ end
 -- Blizzard's popup. One frame after the release with nothing bound, the
 -- authorization goes. Frames are counted only while an authorization or a
 -- decision is pending.
+--
+-- Accepted residual (owner, 2026-12-02, PR #72): no client signal names the
+-- source of a single request. If Travel's armed release silently issued none,
+-- and a scroll used by hand on the same member starts within a frame of it,
+-- that request is taken as Travel's. The summon then accepted is one the
+-- player started themselves, to the member they chose: harmless. Two requests
+-- in the window, a release with no Travel action, or another member's summon
+-- all stay with Blizzard's popup.
 Scroll.frameNo = 0
 local clock = CreateFrame("Frame")
 clock:Hide()

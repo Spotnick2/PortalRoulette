@@ -676,6 +676,14 @@ WoW.fire("UNIT_SPELLCAST_SENT", "player", "x", "cast-b", SPELL)
 eq(S.auth, nil, "two requests at the release: dropped")
 settle()
 refresh()
+-- Accepted residual (owner, PR #72): an armed release that issued nothing,
+-- and one scroll used by hand on the same member in its window, can't be told
+-- from Travel's own request. It binds, and the summon accepted is the
+-- player's own, to the member they chose.
+local nR = WoW.summonConfirmed
+trip()
+eq(WoW.summonConfirmed, nR + 1, "residual: a single request in the window is taken as Travel's")
+settle()
 -- Travel armed for another member than the authorized one: not this click's.
 openPicker()
 ns.SecureAction.Apply(travel, { { type = "macro", macrotext = ns.Scroll:TravelMacro("party2") } })
