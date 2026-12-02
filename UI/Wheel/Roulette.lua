@@ -646,6 +646,7 @@ end
 -- Esc / Alt+Z through LibShowcase, or another forced restore.
 function Roulette:OnForcedExit(reason)
     self:Trace("forced exit: " .. tostring(reason))
+    self:StopMove(true) -- a drag ends where it is, as on any close (Codex, #69)
     ns.Presentation:MarkClosed()
     self:HideConfirm()
     self:HideInfo()
@@ -1115,10 +1116,11 @@ function Roulette:SavePosition()
 end
 
 -- Moving the wheel (#67, #68): the title drags the root (the movable frame,
--- with the secure buttons) while the lock is open, out of combat only.
+-- with the secure buttons) while the lock is open, out of combat, and only
+-- while the wheel is open: never during the close fade (Codex, #69).
 function Roulette:StartMove()
     local root = self.root
-    if not root or root.moving or ns.db.lockWheel ~= false or InCombatLockdown() then
+    if not root or not self.open or root.moving or ns.db.lockWheel ~= false or InCombatLockdown() then
         return
     end
     self:HideScrollPicker() -- as for any move (Codex, #60)
