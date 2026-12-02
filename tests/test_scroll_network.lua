@@ -61,16 +61,88 @@ eq(picker.view, "party", "it opens on the Party view")
 check(picker.switch:IsShown(), "with the Find a host switch (the library is there)")
 eq(picker.switch.label:GetText(), "Find a host", "named so")
 eq(#lib.calls, 0, "nothing on the network until the view opens")
+local partyH, partyNoteH = picker:GetHeight(), picker.note:GetHeight()
 
 -- The Find view: browsing starts, Travel's secure button goes.
 click(picker.switch)
+-- The privacy note wraps (up to three lines) and the panel sizes to it,
+-- with no room left for the empty caption: the owner saw it cut
+-- ("Ask w...") over an empty gap under Ask (#64). (The kit's text is wider
+-- than the game's: the Party view's note wraps here too.)
+check(picker.note:GetWordWrap(), "the privacy note wraps")
+eq(picker.note:GetHeight(), 42, "to three lines at most")
+eq(picker:GetHeight(), partyH - partyNoteH + 42 - 15, "the panel sizes to the note, without the empty caption's room")
+-- A note on one line: the panel shrinks to it.
+local findH = picker:GetHeight()
+picker.note.GetStringHeight = function() return 14 end
+R:UpdatePicker()
+eq(picker.note:GetHeight(), 14, "a one-line note")
+eq(picker:GetHeight(), findH - 28, "the panel shrinks by the unused lines")
+picker.note.GetStringHeight = nil
+R:UpdatePicker()
+eq(picker:GetHeight(), findH, "(back to three lines)")
 eq(picker.view, "find", "the Find view")
 eq(picker.title:GetText(), "Find a host", "its title")
 eq(called("Refresh false owner"), 1, "Refresh(false, owner) when it opens")
 check(not travel:IsShown(), "Travel's secure button is hidden in the Find view")
 eq(travel:GetAttribute("type1"), nil, "and cleared")
-check(picker.note:GetText():find("whispers your zone, level and class", 1, true), "the privacy note")
-eq(picker.hint:GetText(), "No one is listed right now", "no host yet")
+check(picker.note:GetText():find("^Lists hosts anywhere%."), "the note says hosts anywhere are listed")
+check(picker.note:GetText():find("Ask tells that host where you are, your level and class", 1, true), "and what Ask tells")
+-- Not "no one" before the hosts had time to reply to the query (#64).
+eq(picker.hint:GetText(), "Looking for hosts…", "the query just went out: looking")
+WoW.advance(Net.LOOK_FOR - 1)
+eq(picker.hint:GetText(), "Looking for hosts…", "still looking just before LOOK_FOR")
+WoW.advance(1.1)
+eq(picker.hint:GetText(), "No one is listed right now", "no reply in LOOK_FOR: no host yet")
+-- (These reopenings add Refresh/Release calls the counts below don't expect.)
+local mark = #lib.calls
+-- Opened before the channel is joined: the query waits for it, and the wait
+-- for replies starts once connected.
+click(picker.switch)
+lib.connected = false
+click(picker.switch)
+eq(picker.hint:GetText(), "Joining the network…", "not connected yet: joining")
+WoW.advance(Net.LOOK_FOR + 1)
+eq(picker.hint:GetText(), "Joining the network…", "still joining")
+lib.connected = true
+fire("ConnectionChanged", true)
+eq(picker.hint:GetText(), "Looking for hosts…", "connected: the query is out, looking")
+WoW.advance(Net.LOOK_FOR + 0.1)
+eq(picker.hint:GetText(), "No one is listed right now", "then no host")
+-- A quick close and reopen, throttled (Refresh false), keeps our query and
+-- its deadline (Codex, #76): while waiting for replies...
+local refresh = lib.Refresh
+click(picker.switch) -- Party
+click(picker.switch) -- Find: a new query, connected
+WoW.advance(2)
+click(picker.switch)
+lib.Refresh = function() return false end
+click(picker.switch)
+eq(picker.hint:GetText(), "Looking for hosts…", "reopened while replies may come: still looking")
+WoW.advance(Net.LOOK_FOR - 2 + 0.1)
+eq(picker.hint:GetText(), "No one is listed right now", "until the original deadline")
+-- ...and before the channel is joined: the join while closed starts the wait.
+click(picker.switch)
+lib.Refresh = refresh
+lib.connected = false
+click(picker.switch) -- Find: a new query, waiting for the channel
+eq(picker.hint:GetText(), "Joining the network…", "the query waits for the channel")
+click(picker.switch) -- closed
+lib.connected = true
+fire("ConnectionChanged", true)
+WoW.advance(2)
+lib.Refresh = function() return false end
+click(picker.switch)
+eq(picker.hint:GetText(), "Looking for hosts…", "joined while closed: the reopened view still looks")
+WoW.advance(Net.LOOK_FOR - 2 + 0.1)
+eq(picker.hint:GetText(), "No one is listed right now", "until LOOK_FOR from the join")
+-- No query out (throttled long after ours, or past the library's first
+-- 90 s): the list is what's known already.
+click(picker.switch)
+click(picker.switch)
+eq(picker.hint:GetText(), "No one is listed right now", "no query out: no looking")
+lib.Refresh = refresh
+for i = #lib.calls, mark + 1, -1 do table.remove(lib.calls, i) end
 eq(called("SetOpen") + called("SetInviteCheck") + called("SetAudience"), 0, "never lists the player as a host")
 
 -- Hosts appear.
@@ -92,6 +164,46 @@ picker:GetScript("OnMouseWheel")(picker, -5)
 eq(picker.offset, 2, "not past the last host")
 picker:GetScript("OnMouseWheel")(picker, 5)
 eq(picker.offset, 0, "nor before the first")
+
+-- Hosts in the player's own zone (the owner, #64): listed last as "Here",
+-- or left out with the hideHostsHere option.
+local AWAY = { name = "Gorza Far", full = "Gorza Far", zone = "Thunder Bluff", subzone = "Lower Rise", class = "SHAMAN", since = 0 }
+eq(ns.db.hideHostsHere, false, "hosts in my zone are listed by default")
+WoW.zone = "Orgrimmar"
+lib.hosts = { HOST, AWAY } -- the library's order: by zone, Orgrimmar first
+fire("HostsChanged")
+eq(picker.rows[1].name:GetText(), "Gorza Far", "a host elsewhere comes first")
+eq(picker.rows[2].name:GetText(), "Kaleidria Kashmere", "the one in my zone last")
+check(picker.rows[2].class:GetText():find("^Here · Valley of Strength"), "shown as Here: " .. picker.rows[2].class:GetText())
+check(picker.rows[1].class:GetText():find("^Thunder Bluff · Lower Rise"), "the other keeps its zone")
+eq(HOST.here, nil, "(the library's record isn't marked)")
+ns.db.hideHostsHere = true
+ns.Options.OnChanged("hideHostsHere")
+eq(picker.hint:GetText(), "Choose a host (1 listed)", "the option hides hosts in my zone")
+eq(picker.rows[1].name:GetText(), "Gorza Far", "only the one elsewhere")
+check(not picker.rows[2]:IsShown(), "no second row")
+lib.hosts = { HOST }
+fire("HostsChanged")
+eq(picker.hint:GetText(), "Only hosts in Orgrimmar (hidden in options)", "all hidden: the hint says why, not 'no one'")
+-- A new zone with the view open redraws it, no HostsChanged needed (Codex, #76).
+lib.hosts = { HOST, AWAY }
+fire("HostsChanged")
+eq(picker.hint:GetText(), "Choose a host (1 listed)", "(Orgrimmar's host hidden)")
+WoW.zone = "Durotar"
+WoW.fire("ZONE_CHANGED_NEW_AREA")
+eq(picker.hint:GetText(), "Choose a host (2 listed)", "left Orgrimmar: its host is listed again")
+check(not picker.rows[2].class:GetText():find("^Here"), "and not as Here")
+WoW.zone = "Thunder Bluff"
+WoW.fire("ZONE_CHANGED")
+eq(picker.hint:GetText(), "Choose a host (1 listed)", "into Thunder Bluff: its host hidden")
+eq(picker.rows[1].name:GetText(), "Kaleidria Kashmere", "only the one elsewhere")
+WoW.zone = "Orgrimmar"
+lib.hosts = { HOST }
+fire("HostsChanged")
+ns.db.hideHostsHere = false
+ns.Options.OnChanged("hideHostsHere")
+eq(picker.rows[1].name:GetText(), "Kaleidria Kashmere", "the option off: listed again")
+WoW.zone = nil
 lib.hosts = { HOST }
 fire("HostsChanged")
 

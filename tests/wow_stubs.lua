@@ -209,6 +209,8 @@ function Methods.GetStringHeight(fs)
 end
 -- "Find a host" (#64): names without realms, positions, the party invite.
 function Ambiguate(name) return (tostring(name):gsub("%-.*$", "")) end
+-- The player's zone (WoW.zone; nil until a test sets it).
+function GetRealZoneText() return WoW.zone end
 -- WoW.positions[unit] = { x, y, mapID }; nil when unknown.
 WoW.positions = {}
 function UnitPosition(unit)

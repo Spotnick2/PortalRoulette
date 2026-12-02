@@ -42,12 +42,22 @@ holds the channel.
 
 ## What the player exposes
 
-Stated in the picker ("Browsing joins a shared hidden channel. Ask whispers your zone, level and
-class to that host.") and in the README:
+Stated in the picker ("Lists hosts anywhere. Browsing joins a shared hidden channel; Ask tells that
+host where you are, your level and class.") and in the README:
 - **Browsing** (the Find view open) joins the shared hidden channel. Its "who's listed" query is
   public on that channel and names the sender. The view calls `Refresh(false, owner)` when it opens
   and `Release(owner)` when it closes. The library leaves 30 s after the last hold, unless a trip
   is under way.
+  - The list fills by itself: hosts reply to the query within 2 s, and every listed host beacons
+    every 90 s (dropped after 200 s unheard). The library sends the query at most every 30 s and
+    only in its first 90 s on the channel, so the view has no Refresh button.
+  - Hosts anywhere are listed (the library drops only the other faction, full groups and
+    friends-only hosts we aren't friends with). Those elsewhere come first, in the library's order.
+    Hosts in the player's own zone come last, their place shown as "Here", since a scroll to them
+    is only a hop across town. The `hideHostsHere` option (off by default) leaves them out, and
+    the hint says when that empties the list.
+  - While replies to our query may still come (`LOOK_FOR`, 5 s from when it leaves, which is once
+    the channel is joined), an empty list reads "Looking for hosts…", not "No one is listed".
 - **Ask** whispers the mage's zone, level and class to the one host chosen.
 - **Cancel** and **Arrived** tell that host the trip was dropped or completed.
 

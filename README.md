@@ -65,6 +65,11 @@ wheel at full size:
 
 ![The party picker next to the wheel](https://raw.githubusercontent.com/Spotnick2/PortalRoulette/main/docs/screenshots/scroll.jpg)
 
+No one to join? **Find a host** lists players resting in a city or an inn who welcome a mage.
+Choose one and **Ask**: once they invite you, **Travel** takes you there.
+
+![Find a host: players listed as hosts, with where they rest](https://raw.githubusercontent.com/Spotnick2/PortalRoulette/main/docs/screenshots/find-host.jpg)
+
 **Hovering a destination** shows both spells, which click casts each, and the runes the
 portal needs:
 
@@ -137,6 +142,8 @@ Options → AddOns → Portal Roulette:
     "who's listed" query is public and shows your name.
   - **Ask** whispers your zone, level and class to that one host.
   - Portal Roulette never lists you as a host.
+  - Hosts anywhere are listed, on your faction. Those in your own zone come last, marked *Here*.
+    *Find a host: hide hosts in my zone* in the options leaves them out.
   - Only an ordinary invite from the host you asked is accepted for you, within a minute.
   - Leaving the group is your own click.
 - City music takes the place of the zone's music while you hover a destination, and the zone's

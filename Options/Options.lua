@@ -172,6 +172,7 @@ local function build()
     a = toggle(panel, a, "confirmGroupedTeleport", "Confirm teleports while grouped")
     a = toggle(panel, a, "closeOnCastStart", "Close the wheel when a cast starts")
     a = toggle(panel, a, "swapClicks", "Swap clicks (left-click portal, right-click teleport)")
+    a = toggle(panel, a, "hideHostsHere", "Find a host: hide hosts in my zone")
     a = toggle(panel, a, "lockWheel", "Lock the wheel")
     -- On the lock's row, only while unlocked (#67): the wheel alone back in
     -- the middle (Reset positions below also resets the launcher and minimap).

@@ -35,6 +35,7 @@ Net.ASK_WINDOW = 60     -- seconds from Ask in which the host's invite is taken
 Net.ARRIVE_RANGE = 40   -- yards from the host that count as arrived
 Net.ARRIVE_WAIT = 150   -- seconds after the host's summon to watch for arrival
 Net.JOIN_WAIT = 15      -- seconds after accepting the invite for the host to show in the roster
+Net.LOOK_FOR = 5        -- seconds after the "who's listed" query goes out: hosts reply within 2 s
 
 local function trace(text)
     if ns.Roulette and ns.Roulette.Trace then ns.Roulette:Trace("network: " .. text) end
@@ -90,7 +91,7 @@ function Net:Hook(lib)
     local reg = lib.RegisterCallback
     if type(reg) ~= "function" then return end
     pcall(reg, Net, "HostsChanged", function() Net:Changed("hosts") end)
-    pcall(reg, Net, "ConnectionChanged", function() Net:Changed("connection") end)
+    pcall(reg, Net, "ConnectionChanged", function() Net:OnConnection() Net:Changed("connection") end)
     pcall(reg, Net, "Answered", function(_, name, yes, detail) Net:OnAnswered(name, yes, detail) end)
 end
 
@@ -102,15 +103,45 @@ function Net:StartBrowsing(preview)
     if not lib then return false end
     self:Hook(lib)
     self.browsing = true
-    pcall(lib.Refresh, lib, false, Net)
+    local ok, asked = pcall(lib.Refresh, lib, false, Net)
+    -- Refresh true: a new "who's listed" query went out, or waits for the
+    -- channel (the library sends it on joining). False: the 30 s throttle
+    -- (an earlier query, maybe ours from before a close and reopen, still
+    -- counts: its state is kept, Codex #76), or past the library's first
+    -- 90 s, when the list is the hosts' beacons. The library forgets a
+    -- queued query only on leaving the channel, 30 s after the last release,
+    -- and resets its throttle then, so a later Refresh asks anew.
+    if ok and asked == true then self.queryOut, self.queryAt = true, nil end
+    self:OnConnection()
     trace("browsing")
     return true
+end
+
+-- The query leaves once the channel is joined: replies are awaited for
+-- LOOK_FOR from then, and an open view redrawn when that ends. Tracked
+-- with the view closed too, so a quick reopen keeps the original deadline.
+function Net:OnConnection()
+    if not self.queryOut or self.queryAt then return end
+    if not self:Connection() then return end
+    local at = GetTime()
+    self.queryAt = at
+    C_Timer.After(self.LOOK_FOR, function()
+        if Net.browsing and Net.queryAt == at then Net:Changed("looking") end
+    end)
+end
+
+-- Replies to our query may still be on their way (the Find view says
+-- "Looking for hosts…" instead of "No one is listed right now").
+function Net:Looking()
+    if not self.browsing or not self.queryOut then return false end
+    return self.queryAt == nil or GetTime() - self.queryAt < self.LOOK_FOR
 end
 
 -- The Find view closed: the library leaves its channel 30 s after the last
 -- owner lets go, unless a trip is under way.
 function Net:StopBrowsing()
     if not self.browsing then return end
+    -- The query's state stays: it's still out (Codex, #76).
     self.browsing = false
     local lib = self:Lib()
     if lib then pcall(lib.Release, lib, Net) end
@@ -123,6 +154,39 @@ function Net:Hosts()
     if not lib then return {} end
     local ok, list = pcall(lib.GetHosts, lib)
     return ok and type(list) == "table" and list or {}
+end
+
+-- The player's zone, named as the library names a host's (GetRealZoneText,
+-- else GetZoneText). Nil when unreadable.
+function Net:Here()
+    local zone = plain(rawget(_G, "GetRealZoneText"))
+    if type(zone) ~= "string" or zone == "" then zone = plain(rawget(_G, "GetZoneText")) end
+    return type(zone) == "string" and zone ~= "" and zone or nil
+end
+
+-- The hosts the Find view lists: those elsewhere first (the library's
+-- order), then those in the player's own zone, marked `here` (a scroll to
+-- them is a hop across town), or left out with `hideHere` (the
+-- hideHostsHere option). Returns the list and how many were left out.
+function Net:ViewHosts(hideHere)
+    local here = self:Here()
+    local list, near, hidden = {}, {}, 0
+    for _, h in ipairs(self:Hosts()) do
+        if here and h.zone == here then
+            if hideHere then
+                hidden = hidden + 1
+            else
+                local copy = {}
+                for k, v in pairs(h) do copy[k] = v end
+                copy.here = true
+                near[#near + 1] = copy
+            end
+        else
+            list[#list + 1] = h
+        end
+    end
+    for _, h in ipairs(near) do list[#list + 1] = h end
+    return list, hidden, here
 end
 
 -- true, or false and why ("joining", "slots", "idle", ..., or nil).

@@ -17,6 +17,8 @@
   - While the view is open, you're on the network's hidden chat channel. Ask whispers your zone,
     level and class to the host you picked.
   - Portal Roulette never lists you as a host.
+  - Hosts in your own zone come last, marked "Here". A new option (Wheel, off by default),
+    **Find a host: hide hosts in my zone**, leaves them out.
 
 ## v1.5.0
 

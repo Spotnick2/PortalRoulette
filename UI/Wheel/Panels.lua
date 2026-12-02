@@ -620,6 +620,12 @@ end
 local PICK_W, PICK_PAD, ROW_H, ROW_GAP, PICK_ROWS = 250, 10, 36, 4, 4
 local TRAVEL_W, TRAVEL_H = 190, 26
 local HINT_LINES, HINT_LINE_H = 3, 14
+local NOTE_LINES = 3
+
+-- The note's height: one line, up to NOTE_LINES when it wraps.
+local function noteHeight(p)
+    return math.min(NOTE_LINES * HINT_LINE_H, math.max(HINT_LINE_H, p.note:GetStringHeight() or 0))
+end
 Panels.PICK_ROWS = PICK_ROWS
 
 local function scrollColor(a)
@@ -784,6 +790,10 @@ function Panels.CreateScrollPicker(root, onPick, onClose, handlers)
     p.note = Skin:Font(content, 11, "CENTER")
     p.note:SetWidth(PICK_W - 2 * PICK_PAD)
     p.note:SetTextColor(1, 1, 1, 0.6)
+    -- Find a host's privacy note takes up to three lines: it wraps (LibGlass's fonts
+    -- don't), and the panel sizes to it (the owner saw it cut, #64).
+    p.note:SetWordWrap(true)
+    p.note:SetMaxLines(NOTE_LINES)
     p.note:SetText("Both players must be resting at an inn or city.")
 
     local look = CreateFrame("Frame", nil, content)
@@ -812,7 +822,9 @@ end
 -- they've been listed.
 local function hostWhere(h)
     local parts = {}
-    if h.zone and h.zone ~= "" then parts[#parts + 1] = h.zone end
+    -- In the player's own zone: "Here" (listed last, Net:ViewHosts).
+    if h.here then parts[#parts + 1] = "Here"
+    elseif h.zone and h.zone ~= "" then parts[#parts + 1] = h.zone end
     if h.subzone and h.subzone ~= "" then parts[#parts + 1] = h.subzone end
     local since = tonumber(h.since)
     if since then
@@ -849,7 +861,15 @@ function Panels.UpdateHostPicker(p, r, f)
         if not f.connected then
             hint = CONNECTION_TEXT[f.connWhy or "joining"] or ("The network is unavailable (" .. tostring(f.connWhy) .. ")")
         elseif #hosts == 0 then
-            hint = "No one is listed right now"
+            -- Not before the hosts had time to reply to our query.
+            if f.looking then
+                hint = "Looking for hosts…"
+            elseif (f.hiddenHere or 0) > 0 then
+                -- The option hid them: say so, not "no one".
+                hint = "Only hosts in " .. (f.here or "this zone") .. " (hidden in options)"
+            else
+                hint = "No one is listed right now"
+            end
         else
             hint = "Choose a host (" .. #hosts .. " listed" .. (maxOffset > 0 and ", scroll for more" or "") .. ")"
         end
@@ -875,7 +895,7 @@ function Panels.UpdateHostPicker(p, r, f)
     end
     shown = math.max(shown, 0)
     local rowsH = shown > 0 and (shown * ROW_H + (shown - 1) * ROW_GAP) or 0
-    p.note:SetText("Browsing joins a shared hidden channel. Ask whispers your zone, level and class to that host.")
+    p.note:SetText("Lists hosts anywhere. Browsing joins a shared hidden channel; Ask tells that host where you are, your level and class.")
     p.note:ClearAllPoints()
     p.note:SetPoint("TOP", p.hint, "BOTTOM", 0, -(rowsH + 14))
     p.note:SetPoint("LEFT", p, "LEFT", PICK_PAD, 0)
@@ -896,7 +916,11 @@ function Panels.UpdateHostPicker(p, r, f)
     p.live = false -- Travel is never live in this view
     local hintH = math.min(HINT_LINES * HINT_LINE_H, math.max(HINT_LINE_H, p.hint:GetStringHeight() or 0))
     p.hint:SetHeight(hintH)
-    p:SetHeight(10 + 18 + 6 + hintH + 6 + rowsH + 14 + 28 + 8 + TRAVEL_H + 3 + 12 + 10)
+    local noteH = noteHeight(p)
+    p.note:SetHeight(noteH)
+    -- No caption under the action, no room for one.
+    local captionH = (f.caption and f.caption ~= "") and (3 + 12) or 0
+    p:SetHeight(10 + 18 + 6 + hintH + 6 + rowsH + 14 + noteH + 8 + TRAVEL_H + captionH + 10)
     return false
 end
 
@@ -972,11 +996,13 @@ function Panels.UpdateScrollPicker(p, r, selected, refusal)
     p.travelLook.label:SetTextColor(1, 1, 1, live and 1 or 0.45)
     p.travelLook:SetAlpha(live and 1 or 0.7)
     p.live = live
-    -- Title, hint (one to HINT_LINES lines), rows, the note (two lines),
-    -- Travel and its caption.
+    -- Title, hint (one to HINT_LINES lines), rows, the note (one to NOTE_LINES
+    -- lines), Travel and its caption.
     local hintH = math.min(HINT_LINES * HINT_LINE_H, math.max(HINT_LINE_H, p.hint:GetStringHeight() or 0))
     p.hint:SetHeight(hintH)
-    p:SetHeight(10 + 18 + 6 + hintH + 6 + rowsH + 14 + 28 + 8 + TRAVEL_H + 3 + 12 + 10)
+    local noteH = noteHeight(p)
+    p.note:SetHeight(noteH)
+    p:SetHeight(10 + 18 + 6 + hintH + 6 + rowsH + 14 + noteH + 8 + TRAVEL_H + 3 + 12 + 10)
     return live
 end
 

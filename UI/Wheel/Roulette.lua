@@ -945,8 +945,10 @@ function Roulette:FindState(query)
     if query == "available" then
         return not self.preview and Net:Available()
     end
-    local f = { hosts = Net:Hosts() }
+    local f = {}
+    f.hosts, f.hiddenHere, f.here = Net:ViewHosts(ns.db and ns.db.hideHostsHere == true)
     f.connected, f.connWhy = Net:Connection()
+    f.looking = Net:Looking()
     local selected
     for _, h in ipairs(f.hosts) do
         if h.name == self.hostSelected then selected = h end
@@ -1360,6 +1362,15 @@ function Roulette:Initialize()
         -- The scroll's node and picker (#59): resting, members going offline.
         "PLAYER_UPDATE_RESTING", "UNIT_CONNECTION" }) do
         Events:Register(event, refresh)
+    end
+    -- Find a host lists the player's own zone last or hides it: a new zone
+    -- redraws the open view (Codex, #76). ZONE_CHANGED_INDOORS only moves
+    -- the subzone.
+    for _, event in ipairs({ "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED" }) do
+        Events:Register(event, function()
+            local p = Roulette.scrollPicker
+            if p and p:IsShown() and p.view == "find" then Roulette:UpdatePicker() end
+        end)
     end
     -- The game's answer to the scroll's Travel, when it refuses (#59).
     Events:Register("UI_ERROR_MESSAGE", function(_, _, message) Roulette:OnUIError(message) end)

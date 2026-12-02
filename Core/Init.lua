@@ -176,6 +176,8 @@ local function onOptionChanged(key)
         R:SetLocked(ns.db.lockWheel ~= false)
     elseif key == "showMinimapButton" then
         ns.Minimap:RefreshVisibility()
+    elseif key == "hideHostsHere" then
+        if R.scrollPicker and R.scrollPicker:IsShown() then R:UpdatePicker() end
     elseif key == "cityMusic" then
         -- City music (#57): muting stops it now; the header's note follows.
         if ns.db.cityMusic == false then ns.Music:Stop() end
