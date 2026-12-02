@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.6.0
 
 - New: **Travel takes you there in one click.** The Scroll of Liminal Passage works as a summon
   from the member you picked, and Portal Roulette now accepts that summon for you, once. Any
@@ -12,8 +12,9 @@
   lines.
 - Fixed: party members show their full name, so two with the same first name can be told apart.
 - New: **Find a host.** The scroll's picker can list players resting in an inn or a city who
-  welcome a mage, from a network several addons share. Ask one, and if they say yes, their invite
-  is accepted for you and Travel takes you there.
+  welcome a mage, wherever they are, from a network several addons share. Ask one, and if they
+  say yes, their invite is accepted for you and Travel takes you there. The list fills by itself:
+  "Looking for hosts…" shows while the first answers come in.
   - While the view is open, you're on the network's hidden chat channel. Ask whispers your zone,
     level and class to the host you picked.
   - Portal Roulette never lists you as a host.

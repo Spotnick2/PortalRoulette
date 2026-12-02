@@ -22,11 +22,17 @@ Horde and Alliance each have their own destinations, with unlearned spells dimme
 
 ## Meet up with your party
 
-Put your **Scrolls of Liminal Passage** to use directly from the wheel. Choose a party member, press **Travel**, and use a scroll to join them. Your available scroll count and any travel restrictions are shown where you need them.
+Put your **Scrolls of Liminal Passage** to use directly from the wheel. Choose a party member and press **Travel**: the summon is accepted for you, so one click takes you there. Your available scroll count and any travel restrictions are shown where you need them.
 
 *Both players must be resting at an inn or in a city.*
 
 ![Choose a party member and travel with a Scroll of Liminal Passage](https://media.forgecdn.net/attachments/2308/113/scroll-jpg.jpg)
+
+## No one to join? Find a host
+
+Players resting in towns all over Azeroth offer to welcome a mage. **Find a host** lists them, with where they are and how long they've been waiting. Pick one and **Ask**: when they invite you, their invite is accepted for you, and **Travel** takes you to them. Hosts come from a network that several addons share, so you'll see players from all of them.
+
+![Find a host: players offering to welcome a mage, with where they rest](https://raw.githubusercontent.com/Spotnick2/PortalRoulette/main/docs/screenshots/find-host.jpg)
 
 ## The little things, taken care of
 

@@ -17,8 +17,10 @@ the default: *Swap clicks* in the options turns it round. Your hearthstone sits 
   - Horde: Orgrimmar, Undercity, Thunder Bluff.
   - Karazhan, as a satellite linked to the wheel, for Atiesh owners.
 - **Scroll of Liminal Passage.** A second satellite takes you to a party member: pick who from
-  your party, then **Travel** uses one scroll. It shows how many scrolls you have, or why you
-  can't travel right now.
+  your party, then **Travel** uses one scroll, and the summon it raises is accepted for you. It
+  shows how many scrolls you have, or why you can't travel right now.
+- **Find a host.** No one to join? The scroll's picker lists players resting anywhere who welcome
+  a mage. Ask one, and once they invite you, Travel takes you there.
 - **City music.** Hovering a destination plays its city's theme, the music the game plays as you
   enter it. The note next to the gear mutes it.
 - **Left-click teleports, right-click opens a portal**, from secure, combat-safe buttons. Prefer
@@ -94,8 +96,8 @@ Options → AddOns → Portal Roulette:
 
 - **Wheel:** reagent counts (auto, always, hidden), Karazhan without Atiesh, grouped-teleport
   confirmation, closing the wheel as soon as a cast starts, swapping the clicks (left-click for
-  the portal, right-click for the teleport), locking the wheel (while it's unlocked, a reset puts
-  it back in the middle), wheel scale.
+  the portal, right-click for the teleport), hiding Find a host's hosts in your own zone, locking
+  the wheel (while it's unlocked, a reset puts it back in the middle), wheel scale.
 - **Animation:** all animations, idle motion, hover effects.
 - **Sound:** sounds, hover sounds, city music on hover (and whether it plays with the game's
   music off), sound set (Portal Roulette or game UI sounds), volume channel.
