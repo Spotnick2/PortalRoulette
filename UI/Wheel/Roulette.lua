@@ -1363,6 +1363,15 @@ function Roulette:Initialize()
         "PLAYER_UPDATE_RESTING", "UNIT_CONNECTION" }) do
         Events:Register(event, refresh)
     end
+    -- Find a host lists the player's own zone last or hides it: a new zone
+    -- redraws the open view (Codex, #76). ZONE_CHANGED_INDOORS only moves
+    -- the subzone.
+    for _, event in ipairs({ "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED" }) do
+        Events:Register(event, function()
+            local p = Roulette.scrollPicker
+            if p and p:IsShown() and p.view == "find" then Roulette:UpdatePicker() end
+        end)
+    end
     -- The game's answer to the scroll's Travel, when it refuses (#59).
     Events:Register("UI_ERROR_MESSAGE", function(_, _, message) Roulette:OnUIError(message) end)
     -- A Cozy Sleeping Bag's rest doesn't count for the scroll: its aura

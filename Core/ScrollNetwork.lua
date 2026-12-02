@@ -104,19 +104,24 @@ function Net:StartBrowsing(preview)
     self:Hook(lib)
     self.browsing = true
     local ok, asked = pcall(lib.Refresh, lib, false, Net)
-    -- Refresh true: the "who's listed" query went out, or waits for the
-    -- channel (the library sends it on joining). False: an earlier one
-    -- answered already (30 s throttle), or the list is the hosts' beacons.
-    self.queryOut, self.queryAt = ok and asked == true, nil
+    -- Refresh true: a new "who's listed" query went out, or waits for the
+    -- channel (the library sends it on joining). False: the 30 s throttle
+    -- (an earlier query, maybe ours from before a close and reopen, still
+    -- counts: its state is kept, Codex #76), or past the library's first
+    -- 90 s, when the list is the hosts' beacons. The library forgets a
+    -- queued query only on leaving the channel, 30 s after the last release,
+    -- and resets its throttle then, so a later Refresh asks anew.
+    if ok and asked == true then self.queryOut, self.queryAt = true, nil end
     self:OnConnection()
     trace("browsing")
     return true
 end
 
 -- The query leaves once the channel is joined: replies are awaited for
--- LOOK_FOR from then, and the view redrawn when that ends.
+-- LOOK_FOR from then, and an open view redrawn when that ends. Tracked
+-- with the view closed too, so a quick reopen keeps the original deadline.
 function Net:OnConnection()
-    if not self.browsing or not self.queryOut or self.queryAt then return end
+    if not self.queryOut or self.queryAt then return end
     if not self:Connection() then return end
     local at = GetTime()
     self.queryAt = at
@@ -136,7 +141,8 @@ end
 -- owner lets go, unless a trip is under way.
 function Net:StopBrowsing()
     if not self.browsing then return end
-    self.browsing, self.queryOut, self.queryAt = false, false, nil
+    -- The query's state stays: it's still out (Codex, #76).
+    self.browsing = false
     local lib = self:Lib()
     if lib then pcall(lib.Release, lib, Net) end
     trace("released")
