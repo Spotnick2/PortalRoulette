@@ -61,9 +61,26 @@ eq(picker.view, "party", "it opens on the Party view")
 check(picker.switch:IsShown(), "with the Find a host switch (the library is there)")
 eq(picker.switch.label:GetText(), "Find a host", "named so")
 eq(#lib.calls, 0, "nothing on the network until the view opens")
+local partyH, partyNoteH = picker:GetHeight(), picker.note:GetHeight()
 
 -- The Find view: browsing starts, Travel's secure button goes.
 click(picker.switch)
+-- The privacy note wraps to two lines and the panel sizes to it, with no
+-- room left for the empty caption: the owner saw it cut ("Ask w...") over an
+-- empty gap under Ask (#64). (The kit's text is wider than the game's: the
+-- Party view's note wraps here too.)
+check(picker.note:GetWordWrap(), "the privacy note wraps")
+eq(picker.note:GetHeight(), 28, "on two lines")
+eq(picker:GetHeight(), partyH - partyNoteH + 28 - 15, "the panel sizes to the note, without the empty caption's room")
+-- A note on one line: the panel shrinks to it.
+local findH = picker:GetHeight()
+picker.note.GetStringHeight = function() return 14 end
+R:UpdatePicker()
+eq(picker.note:GetHeight(), 14, "a one-line note")
+eq(picker:GetHeight(), findH - 14, "the panel shrinks by the unused line")
+picker.note.GetStringHeight = nil
+R:UpdatePicker()
+eq(picker:GetHeight(), findH, "(back to two lines)")
 eq(picker.view, "find", "the Find view")
 eq(picker.title:GetText(), "Find a host", "its title")
 eq(called("Refresh false owner"), 1, "Refresh(false, owner) when it opens")
