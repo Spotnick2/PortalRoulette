@@ -193,20 +193,48 @@ local function plain(fn, ...)
     return value
 end
 
--- Seconds after the Travel click's release in which its cast request
--- (UNIT_SPELLCAST_SENT) must come; a later one isn't the click's (Codex, #72).
-Scroll.BIND_WINDOW = 1
+-- Which request is Travel's (Codex, #72): the secure macro runs inside a click
+-- edge (on the release for a mouse press, SecureActionButton_OnClick's
+-- isSecureMousePress; on the press for a key binding with
+-- ActionButtonUseKeyDown), and its UNIT_SPELLCAST_SENT is dispatched after
+-- that edge's PostClick (the probe's run: the bag's instant refusal wasn't
+-- caught inside the click). So a request binds only in the frame of a Travel
+-- edge or the next one. A scroll used by hand while Travel is held, or after
+-- it, comes frames later and never binds. One frame after the release with
+-- nothing bound, the authorization goes. Frames are counted only while an
+-- authorization or a decision is pending.
+Scroll.frameNo = 0
+local clock = CreateFrame("Frame")
+clock:Hide()
+clock:SetScript("OnUpdate", function()
+    Scroll.frameNo = Scroll.frameNo + 1
+    Scroll:OnFrame()
+end)
 
 function Scroll:Authorize(guid, full)
     self:CancelPending("a new Travel")
     self.auth = { guid = guid, full = full, at = GetTime(), cast = false }
+    clock:Show()
     trace("summon authorized for " .. tostring(full))
 end
 
--- The click's last edge ran: its cast request must follow within BIND_WINDOW.
-function Scroll:OnTravelReleased()
+-- A Travel click edge ran (its PostClick): `release` for the last one.
+function Scroll:OnTravelEdge(release)
     local a = self.auth
-    if a and not a.releasedAt then a.releasedAt = GetTime() end
+    if not a then return end
+    a.edgeFrame = self.frameNo
+    if release then a.releaseFrame = self.frameNo end
+end
+
+function Scroll:OnFrame()
+    local a = self.auth
+    if not a and not self.pending then
+        clock:Hide()
+        return
+    end
+    if a and not a.castGUID and a.releaseFrame and self.frameNo - a.releaseFrame > 1 then
+        self:Revoke("no cast request from the Travel click")
+    end
 end
 
 -- Drops the authorization and any decision still pending.
@@ -234,15 +262,14 @@ function Scroll:LiveAuth()
 end
 
 -- The scroll's cast, followed here by its cast GUID (Codex, #72): only the
--- request the Travel click itself made arms the summon. The first
--- UNIT_SPELLCAST_SENT during the click or within BIND_WINDOW of its release is
--- bound; a cast already in flight (its request came before the click), or a
--- bag use after a click the game refused, never is.
+-- request Travel's secure macro made arms the summon, the first one in the
+-- frame of a Travel edge or the next (above). A cast already in flight, one
+-- used by hand during or after the click, never is.
 function Scroll:OnCastSent(castGUID)
     local a = self:LiveAuth()
     if not a or a.castGUID then return end
-    if a.releasedAt and GetTime() - a.releasedAt > self.BIND_WINDOW then
-        self:Revoke("no cast request from the Travel click")
+    if not a.edgeFrame or self.frameNo - a.edgeFrame > 1 then
+        trace("a scroll cast outside the Travel click: not Travel's")
         return
     end
     if not API.Readable(castGUID) or castGUID == nil then

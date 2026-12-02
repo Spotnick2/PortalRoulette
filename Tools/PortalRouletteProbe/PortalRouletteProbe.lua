@@ -1691,7 +1691,7 @@ local BAG_USE = "Target your alt, then use a Scroll of Liminal Passage from your
 Probe:Steps("scroll", {
     title = "The Scroll of Liminal Passage: summon, invite, arrival, sleeping bag (#63)",
     { text = "Get ready: your alt in your party, both of you in a city, your alt resting there, and at"
-        .. " least 3 scrolls in your bags. Press Start: the probe records from now on, even across a /reload.",
+        .. " least 4 scrolls in your bags. Press Start: the probe records from now on, even across a /reload.",
       button = "Start",
       run = function()
           if InCombatLockdown() then error("leave combat first, then Retry", 0) end

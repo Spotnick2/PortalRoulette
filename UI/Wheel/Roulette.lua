@@ -161,6 +161,9 @@ function Roulette:Create()
             Roulette.clickError = last.message
         end
         Roulette.errorsAtClick = nil
+        -- The secure action has run on this edge, if on any: its request comes
+        -- now or next frame (#63, Codex #72).
+        ns.Scroll:OnTravelEdge(not down)
         if down then return end
         Roulette.clickBegun = nil
         Roulette:OnTravelClick()
@@ -940,7 +943,6 @@ function Roulette:OnTravelClick()
         self:ShowScrollRefusal(self.clickError)
     end
     self.clickError = nil
-    ns.Scroll:OnTravelReleased()
     -- Still waiting for the game's answer (no refusal, no cast yet): from
     -- now on, for TRAVEL_WAIT.
     self:StartTravelTimeout()

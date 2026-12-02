@@ -580,12 +580,15 @@ WoW.advance(0)
 eq(WoW.summonConfirmed, n3, "a cast already in flight when Travel was pressed isn't Travel's")
 check(dialogShown("CONFIRM_SUMMON"), "its summon is left to the popup")
 settle()
--- A click the game refused before any cast, then a bag use moments later.
+-- A click with no request from it (the game refused it silently), then a bag
+-- use moments later: one frame after the release, the authorization goes.
 openPicker()
 clickTravel()
-WoW.advance(S.BIND_WINDOW + 0.5)
+WoW.tick()
+check(S.auth ~= nil, "the frame after the release: still waiting for Travel's request")
+WoW.tick()
+eq(S.auth, nil, "no request by then: dropped")
 WoW.fire("UNIT_SPELLCAST_SENT", "player", "x", "cast-late", SPELL)
-eq(S.auth, nil, "a cast request after the click's window drops it")
 WoW.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-late", SPELL)
 WoW.summon = { summoner = "Kaleidria Kashmere" }
 showDialog("CONFIRM_SUMMON")
@@ -593,6 +596,44 @@ WoW.fire("CONFIRM_SUMMON", 0, false)
 WoW.advance(0)
 eq(WoW.summonConfirmed, n3, "so a later bag use's summon isn't accepted")
 settle()
+-- Travel held (a mouse press runs the macro on the release): a scroll used by
+-- hand between the press and the release isn't Travel's (Codex, #72).
+openPicker()
+travel:GetScript("PreClick")(travel, "LeftButton", true)
+travel:GetScript("PostClick")(travel, "LeftButton", true)
+WoW.tick()
+WoW.tick()
+WoW.fire("UNIT_SPELLCAST_SENT", "player", "x", "cast-hand", SPELL)
+check(S.auth and not S.auth.castGUID, "a request frames after the press doesn't bind")
+travel:GetScript("PreClick")(travel, "LeftButton", false)
+travel:GetScript("PostClick")(travel, "LeftButton", false)
+WoW.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-hand", SPELL)
+WoW.summon = { summoner = "Kaleidria Kashmere" }
+showDialog("CONFIRM_SUMMON")
+WoW.fire("CONFIRM_SUMMON", 0, false)
+WoW.advance(0)
+eq(WoW.summonConfirmed, n3, "the hand-used scroll's summon isn't accepted")
+check(dialogShown("CONFIRM_SUMMON"), "and its popup is left")
+settle()
+-- The same held press, with Travel's own request right after the release: it
+-- binds, and its summon is accepted.
+openPicker()
+travel:GetScript("PreClick")(travel, "LeftButton", true)
+travel:GetScript("PostClick")(travel, "LeftButton", true)
+WoW.tick()
+WoW.tick()
+travel:GetScript("PreClick")(travel, "LeftButton", false)
+travel:GetScript("PostClick")(travel, "LeftButton", false)
+WoW.tick()
+WoW.fire("UNIT_SPELLCAST_SENT", "player", "x", "cast-rel", SPELL)
+WoW.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-rel", SPELL)
+WoW.summon = { summoner = "Kaleidria Kashmere" }
+showDialog("CONFIRM_SUMMON")
+WoW.fire("CONFIRM_SUMMON", 0, false)
+WoW.advance(0)
+eq(WoW.summonConfirmed, n3 + 1, "Travel's own request, the frame after the release, is accepted")
+settle()
+n3 = WoW.summonConfirmed
 -- A click-raised refusal drops it at once.
 openPicker()
 travel:GetScript("PreClick")(travel, "LeftButton", true)
