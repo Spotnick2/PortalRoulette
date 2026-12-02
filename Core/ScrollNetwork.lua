@@ -325,20 +325,36 @@ end
 --   3. the player standing near the host, same map, within ARRIVE_WAIT.
 -- A summon declined or left to lapse (CANCEL_SUMMON) before its acceptance
 -- ends the watch. An inconclusive trip is never reported.
+-- The pending summon's summoner is the trip's host (read now).
+function Net:HostSummonPending()
+    local t = self.trip
+    local summonInfo = rawget(_G, "C_SummonInfo") or {}
+    return t ~= nil and Net.Short(plain(summonInfo.GetSummonConfirmSummoner)) == t.name
+end
+
 function Net:OnSummon()
     local t = self.trip
     if not t or not t.guid or (t.state ~= "joined" and t.state ~= "summoned") then return end
-    local summonInfo = rawget(_G, "C_SummonInfo") or {}
-    local summoner = plain(summonInfo.GetSummonConfirmSummoner)
-    if Net.Short(summoner) ~= t.name then return end
+    if not self:HostSummonPending() then
+        -- Someone else's summon (or an unreadable one) replaced the host's:
+        -- the host's watch goes, and accepting this one is never theirs
+        -- (Codex, #74).
+        if t.state == "summoned" and not t.loaded then
+            t.state = "joined"
+            trace("another summon replaced " .. tostring(t.name) .. "'s")
+            self:Changed("trip")
+        end
+        return
+    end
     t.state, t.summonAt, t.accepted, t.loaded = "summoned", GetTime(), false, false
     self:WatchArrival()
 end
 
--- C_SummonInfo.ConfirmSummon was called: the host's pending summon accepted.
+-- C_SummonInfo.ConfirmSummon was called: the host's summon accepted, if it
+-- is still the pending one now.
 function Net:OnSummonAccepted()
     local t = self.trip
-    if t and t.state == "summoned" then t.accepted = true end
+    if t and t.state == "summoned" and self:HostSummonPending() then t.accepted = true end
 end
 
 function Net:OnLoaded()

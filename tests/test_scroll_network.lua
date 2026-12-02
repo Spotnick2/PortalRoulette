@@ -177,6 +177,28 @@ WoW.advance(1.1)
 eq(called("Arrived"), 0, "a load with the summon still pending: not arrived")
 WoW.fire("CANCEL_SUMMON")
 eq(Net.trip.state, "joined", "declined after that load: the watch ends")
+-- Another summoner's prompt replaces the host's pending one (Codex, #74):
+-- the host's watch goes, and accepting the replacement, a load and standing
+-- near the host is never an arrival.
+WoW.fire("CONFIRM_SUMMON", 0, false)
+eq(Net.trip.state, "summoned", "the host's summon is pending")
+WoW.summon = { summoner = "Someone Else" }
+WoW.fire("CONFIRM_SUMMON", 0, false)
+eq(Net.trip.state, "joined", "another summon replaces it: the host's watch goes")
+C_SummonInfo.ConfirmSummon()
+WoW.fire("LOADING_SCREEN_ENABLED")
+WoW.fire("LOADING_SCREEN_DISABLED")
+WoW.advance(2.1)
+eq(called("Arrived"), 0, "accepting the replacement near the host: not arrived")
+-- Even accepted while the watch is armed, a replacement pending at the
+-- moment of acceptance isn't the host's.
+WoW.summon = { summoner = "Kaleidria Kashmere" }
+WoW.fire("CONFIRM_SUMMON", 0, false)
+WoW.summon = { summoner = "Someone Else" }
+C_SummonInfo.ConfirmSummon()
+eq(Net.trip.accepted, false, "ConfirmSummon on someone else's pending summon isn't the host's")
+WoW.summon = { summoner = "Kaleidria Kashmere" }
+WoW.fire("CANCEL_SUMMON")
 -- The summon again, accepted (Blizzard's Accept or #63's call it), then
 -- the loading screen, then standing near.
 WoW.positions.player = { 100, 100, 1454 }
