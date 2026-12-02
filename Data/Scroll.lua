@@ -288,8 +288,15 @@ end
 -- used by hand during or after the click, never is.
 function Scroll:OnCastSent(castGUID)
     local a = self:LiveAuth()
-    if not a or a.castGUID then return end
-    if not a.releaseFrame or self.frameNo - a.releaseFrame > 1 then
+    if not a then return end
+    local inWindow = a.releaseFrame and self.frameNo - a.releaseFrame <= 1
+    if a.castGUID then
+        -- A second scroll request in the window: which one is Travel's can't
+        -- be told, so the summon is left to Blizzard's popup (Codex, #72).
+        if inWindow and castGUID ~= a.castGUID then self:Revoke("two scroll requests at Travel's release") end
+        return
+    end
+    if not inWindow then
         trace("a scroll cast outside the Travel click: not Travel's")
         return
     end

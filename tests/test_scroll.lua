@@ -667,6 +667,15 @@ eq(WoW.summonConfirmed, n3, "the hand-used scroll's summon in the window isn't a
 check(dialogShown("CONFIRM_SUMMON"), "and its popup is left")
 settle()
 refresh()
+-- Two scroll requests in the window (Travel's and one by hand, the same
+-- frame): ambiguous, so the summon is left to the popup.
+openPicker()
+clickTravel()
+WoW.fire("UNIT_SPELLCAST_SENT", "player", "x", "cast-a", SPELL)
+WoW.fire("UNIT_SPELLCAST_SENT", "player", "x", "cast-b", SPELL)
+eq(S.auth, nil, "two requests at the release: dropped")
+settle()
+refresh()
 -- Travel armed for another member than the authorized one: not this click's.
 openPicker()
 ns.SecureAction.Apply(travel, { { type = "macro", macrotext = ns.Scroll:TravelMacro("party2") } })
