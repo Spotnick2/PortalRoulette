@@ -153,6 +153,64 @@ function UnitName(unit)
     if unit == "player" then return "Tester" end
     return nil
 end
+-- The full name, "First Surname" (porting guide): a member's `full`, else
+-- its `name`.
+function GetUnitName(unit)
+    local m = partyMember(unit)
+    if m then return m.full or m.name end
+    if unit == "player" then return "Tester Example" end
+    return nil
+end
+-- In combat from PLAYER_REGEN_DISABLED on (WoW.affecting), before lockdown.
+function UnitAffectingCombat(unit)
+    if unit ~= "player" then return false end
+    return WoW.affecting == true or InCombatLockdown()
+end
+-- The summon the scroll raises (#63): WoW.summon = { summoner, timeLeft }
+-- while one is pending; ConfirmSummon counts. Shown dialogs are
+-- WoW.shownDialogs ({ which = ... }, below): StaticPopup_Hide removes them.
+WoW.summonConfirmed = 0
+C_SummonInfo = {
+    GetSummonConfirmSummoner = function() return WoW.summon and WoW.summon.summoner end,
+    GetSummonConfirmAreaName = function() return WoW.summon and (WoW.summon.area or "Orgrimmar") end,
+    GetSummonConfirmTimeLeft = function() return WoW.summon and (WoW.summon.timeLeft or 120) or 0 end,
+    ConfirmSummon = function() WoW.summonConfirmed = WoW.summonConfirmed + 1 end,
+    CancelSummon = function() WoW.summonCancelled = (WoW.summonCancelled or 0) + 1 end,
+}
+function StaticPopup_Hide(which)
+    for i = #WoW.shownDialogs, 1, -1 do
+        if WoW.shownDialogs[i].which == which then table.remove(WoW.shownDialogs, i) end
+    end
+end
+-- WowTestKit #133: word wrap and max lines. Wrap off counts each line once;
+-- max lines caps the count (the kit wraps at the width whatever is set).
+local kitStringHeight = Methods.GetStringHeight
+function Methods.SetWordWrap(fs, on) fs._wordWrap = on and true or false end
+function Methods.GetWordWrap(fs) return fs._wordWrap ~= false end
+function Methods.SetMaxLines(fs, n) fs._maxLines = n end
+function Methods.GetMaxLines(fs) return fs._maxLines or 0 end
+function Methods.GetStringHeight(fs)
+    local h
+    if fs._wordWrap == false then
+        local text = fs._text
+        if type(text) ~= "string" or text == "" then return 0 end
+        local _, breaks = text:gsub("\n", "")
+        h = (breaks + 1) * 14
+    else
+        h = kitStringHeight(fs)
+    end
+    if (fs._maxLines or 0) > 0 then h = math.min(h, fs._maxLines * 14) end
+    return h
+end
+-- The gamepad UI (WoW.gamepad), off by default.
+InputUtil = rawget(_G, "InputUtil") or {}
+InputUtil.IsGamepadUIEnabled = function() return WoW.gamepad == true end
+-- The player's auras by spell ID: WoW.playerAuras[spellID] = true.
+WoW.playerAuras = {}
+C_UnitAuras = rawget(_G, "C_UnitAuras") or {}
+C_UnitAuras.GetPlayerAuraBySpellID = function(spellID)
+    if WoW.playerAuras[spellID] then return { spellId = spellID, name = "Aura " .. spellID } end
+end
 function UnitGUID(unit)
     local m = partyMember(unit)
     if m then return m.guid end

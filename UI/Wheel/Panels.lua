@@ -619,6 +619,7 @@ end
 
 local PICK_W, PICK_PAD, ROW_H, ROW_GAP, PICK_ROWS = 250, 10, 36, 4, 4
 local TRAVEL_W, TRAVEL_H = 190, 26
+local HINT_LINES, HINT_LINE_H = 3, 14
 Panels.PICK_ROWS = PICK_ROWS
 
 local function scrollColor(a)
@@ -740,6 +741,11 @@ function Panels.CreateScrollPicker(root, onPick, onClose)
     p.hint:SetPoint("TOPLEFT", p.title, "BOTTOMLEFT", 0, -6)
     p.hint:SetWidth(PICK_W - 2 * PICK_PAD)
     p.hint:SetTextColor(1, 1, 1, 0.6)
+    -- The game's refusal can be long: it wraps (LibGlass's fonts don't), up to
+    -- HINT_LINES, and the panel grows with it (#63: the owner saw it cut).
+    p.hint:SetWordWrap(true)
+    p.hint:SetMaxLines(HINT_LINES)
+    p.hint:SetJustifyV("TOP")
 
     p.rows = {}
     for i = 1, PICK_ROWS do p.rows[i] = newRow(p, i) end
@@ -772,7 +778,7 @@ function Panels.UpdateScrollPicker(p, r, selected, refusal)
     local hint
     if r.state == "none" then hint = "No scrolls in bags"
     elseif r.state == "noparty" then hint = "Join a party to use"
-    elseif r.state == "notresting" then hint = "Requires an inn or city"
+    elseif r.state == "notresting" then hint = r.detail or r.reason or "Requires an inn or city"
     elseif r.state == "cooldown" then hint = r.reason
     else hint = "Choose a party member" end
     if refusal then
@@ -813,13 +819,23 @@ function Panels.UpdateScrollPicker(p, r, selected, refusal)
 
     -- Never live in preview: nothing is used then (Codex, #60).
     local live = r.state == "ready" and chosen ~= nil and chosen.online and not r.preview
-    p.travelLook.label:SetText(chosen and ("Travel to " .. chosen.name) or "Travel")
+    -- "Travel to First Surname", else the first name alone when the full one
+    -- doesn't fit the button, else "Travel" (the row shows who is chosen).
+    local label = p.travelLook.label
+    label:SetText(chosen and ("Travel to " .. chosen.name) or "Travel")
+    if chosen and label:GetStringWidth() > TRAVEL_W - 16 then
+        label:SetText("Travel to " .. (chosen.name:match("^(%S+)") or chosen.name))
+        if label:GetStringWidth() > TRAVEL_W - 16 then label:SetText("Travel") end
+    end
     Skin:SetBodyTint(p.travelLook.glass, scrollColor(live and 0.45 or 0.12))
     p.travelLook.label:SetTextColor(1, 1, 1, live and 1 or 0.45)
     p.travelLook:SetAlpha(live and 1 or 0.7)
     p.live = live
-    -- Title, hint, rows, the note (two lines), Travel and its caption.
-    p:SetHeight(10 + 18 + 6 + 14 + 6 + rowsH + 14 + 28 + 8 + TRAVEL_H + 3 + 12 + 10)
+    -- Title, hint (one to HINT_LINES lines), rows, the note (two lines),
+    -- Travel and its caption.
+    local hintH = math.min(HINT_LINES * HINT_LINE_H, math.max(HINT_LINE_H, p.hint:GetStringHeight() or 0))
+    p.hint:SetHeight(hintH)
+    p:SetHeight(10 + 18 + 6 + hintH + 6 + rowsH + 14 + 28 + 8 + TRAVEL_H + 3 + 12 + 10)
     return live
 end
 

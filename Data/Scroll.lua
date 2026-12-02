@@ -54,9 +54,20 @@ local function isResting()
     return resting == true
 end
 
+-- A member's full name, "First Surname": GetUnitName(unit, false). UnitName's
+-- second return is the surname on Forever, not a realm (porting guide), and
+-- the summon names its summoner the GetUnitName way (#63, measured).
+local function fullName(unit)
+    local ok, name = pcall(GetUnitName, unit, false)
+    if ok and API.Readable(name) and type(name) == "string" and name ~= "" then return name end
+    local okU, first = pcall(UnitName, unit)
+    if okU and API.Readable(first) and type(first) == "string" and first ~= "" then return first end
+    return nil
+end
+
 -- The other party members (not the player, no pets), in party order:
--- { guid, unit, name, classFile, className, online }. Empty when not in a
--- party. In a raid, the player's own subgroup (party1-4).
+-- { guid, unit, name (full), classFile, className, online }. Empty when not
+-- in a party. In a raid, the player's own subgroup (party1-4).
 function Scroll:Members()
     local list = {}
     if not IsInGroup() then return list end
@@ -65,7 +76,7 @@ function Scroll:Members()
         local ok, exists = pcall(UnitExists, unit)
         if ok and exists then
             local guid = UnitGUID(unit)
-            local name = UnitName(unit)
+            local name = fullName(unit)
             local className, classFile = UnitClass(unit)
             local okC, connected = pcall(UnitIsConnected, unit)
             if API.Readable(guid) and guid and API.Readable(name) and name then
@@ -101,9 +112,23 @@ function Scroll:TravelMacro(unit)
     return "/target [nocombat] " .. unit .. "\n/use [nocombat,@" .. unit .. "] item:" .. self.ITEM
 end
 
+-- A Cozy Sleeping Bag (item 211527) rests the player (IsResting is true), but
+-- the scroll refuses that rest: "You can't use that here." In the bag, the
+-- player has aura 1331671 "Resting", seen nowhere else, and it drops on
+-- getting up (#63, docs/FOREVER-PROBE.md). Unreadable counts as no bag.
+Scroll.BAG_AURA = 1331671
+
+function Scroll:InSleepingBag()
+    local auras = rawget(_G, "C_UnitAuras")
+    if not (auras and auras.GetPlayerAuraBySpellID) then return false end
+    local ok, aura = pcall(auras.GetPlayerAuraBySpellID, self.BAG_AURA)
+    return ok and type(aura) == "table"
+end
+
 -- What the node and the picker show: a resolved-like table.
 --   state: "none" (no scrolls), "noparty", "notresting", "cooldown", "ready"
 --   reason: the line under the label ("No scrolls in bags", ...)
+--   detail: the picker's longer hint, when it says more than the reason
 function Scroll:Resolve(preview)
     local count = self:Count()
     local members = self:Members()
@@ -119,6 +144,9 @@ function Scroll:Resolve(preview)
         r.state, r.reason = "noparty", "Join a party to use"
     elseif isResting() == false then
         r.state, r.reason = "notresting", "Requires an inn or city"
+    elseif self:InSleepingBag() then
+        r.state, r.reason = "notresting", "Sleeping bags don't count"
+        r.detail = "A sleeping bag doesn't count: rest at an inn or in a city."
     else
         local left = self:CooldownLeft()
         if left > 0 then
@@ -130,4 +158,140 @@ function Scroll:Resolve(preview)
     r.usable = r.state == "ready"
     r.subtitle = r.reason or (count == 1 and "1 scroll available" or (count .. " scrolls available"))
     return r
+end
+
+------------------------------------------------------------
+-- The summon that follows Travel (#63)
+--
+-- Measured on 71139 (docs/FOREVER-PROBE.md): after the scroll's cast
+-- succeeds, the game raises CONFIRM_SUMMON(0, false) on the traveller and
+-- shows its ordinary CONFIRM_SUMMON popup, naming the member by full name.
+-- Nothing teleports until it's accepted. C_SummonInfo.ConfirmSummon() works
+-- from addon code, but the popup then stays up, blank: Blizzard closes it
+-- only from its own button or on CANCEL_SUMMON. So after confirming, it's
+-- closed as Blizzard does there (StaticPopup_Hide, which never runs the
+-- popup's OnCancel), when that's safe (CloseSummonPopup).
+--
+-- One Travel click authorizes one summon: from that member (GUID and full
+-- name), after the scroll's cast succeeded, within SUMMON_LIFE seconds. Any
+-- CONFIRM_SUMMON consumes it, accepted or not; a failed cast, combat, a new
+-- Travel or the member leaving drops it. Every other summon, and this one
+-- when anything differs, is left to the game's popup.
+------------------------------------------------------------
+
+Scroll.SUMMON_LIFE = 60
+Scroll.SUMMON_REASON = 0 -- CONFIRM_SUMMON's reason for the scroll's summon (measured)
+
+local function trace(text)
+    if ns.Roulette and ns.Roulette.Trace then ns.Roulette:Trace(text) end
+end
+
+local function plain(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, value = pcall(fn, ...)
+    if not ok or not API.Readable(value) then return nil end
+    return value
+end
+
+function Scroll:Authorize(guid, full)
+    self.auth = { guid = guid, full = full, at = GetTime(), cast = false }
+    trace("summon authorized for " .. tostring(full))
+end
+
+function Scroll:Revoke(why)
+    if not self.auth then return end
+    self.auth = nil
+    trace("summon authorization dropped: " .. why)
+end
+
+-- The live authorization, or nil (an expired one is dropped).
+function Scroll:LiveAuth()
+    local a = self.auth
+    if a and GetTime() - a.at > self.SUMMON_LIFE then
+        self:Revoke("expired")
+        return nil
+    end
+    return a
+end
+
+-- The scroll's cast ended: a success arms the summon, a failure drops it.
+function Scroll:OnCastEnd(succeeded)
+    local a = self:LiveAuth()
+    if not a then return end
+    if succeeded then a.cast = true else self:Revoke("the cast failed") end
+end
+
+-- Why this summon is left to the game, or nil when it's the Travel's own.
+function Scroll:SummonBlocker(a, reason, skipping)
+    if not a.cast then return "no scroll cast for this Travel" end
+    if not API.Readable(reason) or reason ~= self.SUMMON_REASON then return "reason " .. tostring(reason) end
+    if not API.Readable(skipping) or skipping ~= false then return "not the ordinary summon" end
+    local summonInfo = rawget(_G, "C_SummonInfo") or {}
+    local summoner = plain(summonInfo.GetSummonConfirmSummoner)
+    if summoner ~= a.full then return "summoner " .. tostring(summoner) .. " isn't " .. tostring(a.full) end
+    if not self:UnitOf(a.guid) then return "the member left the party" end
+    local left = plain(summonInfo.GetSummonConfirmTimeLeft)
+    if type(left) ~= "number" or left <= 0 then return "no summon pending" end
+    if InCombatLockdown() or plain(UnitAffectingCombat, "player") ~= false then return "combat" end
+    if plain(PlayerCanTeleport) ~= true then return "the game can't teleport now" end
+    return nil
+end
+
+-- CONFIRM_SUMMON: consumes the authorization, then decides on the next frame,
+-- once Blizzard's own handler has shown its popup (so closing it sticks).
+function Scroll:OnConfirmSummon(reason, skipping)
+    local a = self:LiveAuth()
+    if not a then return end
+    self.auth = nil
+    C_Timer.After(0, function() Scroll:TryConfirm(a, reason, skipping) end)
+end
+
+-- Closes the leftover popup as Blizzard does on CANCEL_SUMMON, only when it is
+-- safe from addon code (GlassPearls#171's gates, from Blizzard's source):
+--   * the only dialog shown: StaticPopup_CollapseTable then reallocates
+--     shownDialogFrames, dropping the slot our call emptied; with another
+--     dialog up, that tainted slot would stay in a table secure code iterates
+--     (StaticPopup.lua, the comment in StaticPopup_CollapseTable);
+--   * the gamepad UI plainly off: its PopupClosed listener would otherwise
+--     run under our taint (StaticPopupGamepad.lua).
+-- Otherwise the popup stays, as it does today. Returns why it stayed, or nil.
+function Scroll:CloseSummonPopup()
+    local hide, each = rawget(_G, "StaticPopup_Hide"), rawget(_G, "StaticPopup_ForEachShownDialog")
+    if type(hide) ~= "function" or type(each) ~= "function" then return "no popup API" end
+    local shown, other = 0, false
+    local ok = pcall(each, function(dialog)
+        shown = shown + 1
+        if dialog.which ~= "CONFIRM_SUMMON" then other = true end
+    end)
+    if not ok or shown ~= 1 or other then return "other dialogs are shown" end
+    local input = rawget(_G, "InputUtil")
+    if plain(input and input.IsGamepadUIEnabled) ~= false then return "the gamepad UI is on" end
+    pcall(hide, "CONFIRM_SUMMON")
+    return nil
+end
+
+function Scroll:TryConfirm(a, reason, skipping)
+    local why = self:SummonBlocker(a, reason, skipping)
+    if why then
+        trace("summon left to the game: " .. why)
+        return false
+    end
+    local ok, err = pcall(C_SummonInfo.ConfirmSummon)
+    if not ok then
+        trace("summon accept failed: " .. tostring(err))
+        return false
+    end
+    local kept = self:CloseSummonPopup()
+    trace("summon from " .. tostring(a.full) .. " accepted" .. (kept and ("; its popup stays: " .. kept) or ""))
+    return true
+end
+
+function Scroll:Initialize()
+    local Events = ns.Events
+    Events:Register("CONFIRM_SUMMON", function(_, reason, skipping) Scroll:OnConfirmSummon(reason, skipping) end)
+    Events:Register("PLAYER_REGEN_DISABLED", function() Scroll:Revoke("combat") end)
+    Events:Register("GROUP_ROSTER_UPDATE", function()
+        local a = Scroll.auth
+        if a and not Scroll:UnitOf(a.guid) then Scroll:Revoke("the member left the party") end
+    end)
 end

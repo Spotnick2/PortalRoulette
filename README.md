@@ -125,9 +125,11 @@ Options → AddOns → Portal Roulette:
 - Runes of Teleportation and Portals can't go in the reagent bag; keep them in your bags.
 - With the rune count on the action bar, the button greys out at 0 runes, like a spell missing its
   reagent. A click still opens the wheel.
-- The Scroll of Liminal Passage needs both of you resting at an inn or a city. Addons can't see
-  another player's resting state, so the game checks it when you travel. **Travel** targets the
-  member you picked, and leaves them targeted.
+- The Scroll of Liminal Passage needs both of you resting at an inn or a city. A sleeping bag's
+  rest doesn't count. Addons can't see another player's resting state, so the game checks it when
+  you travel. **Travel** targets the member you picked, and leaves them targeted.
+- The scroll works as a summon from the member you picked. Portal Roulette accepts that summon for
+  you, once, so you travel without a second click. Any other summon still asks you.
 - City music takes the place of the zone's music while you hover a destination, and the zone's
   music comes back when you leave it. With the game's music off, it plays only if you tick *Even
   with the game's music off*.

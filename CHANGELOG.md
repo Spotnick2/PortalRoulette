@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- New: **Travel takes you there in one click.** The Scroll of Liminal Passage works as a summon
+  from the member you picked, and Portal Roulette now accepts that summon for you, once. Any
+  other summon still asks you. When it's safe to do so, the leftover summon window is closed
+  too.
+- New: a **sleeping bag's rest** doesn't count for the scroll, so the node says "Sleeping bags
+  don't count" instead of letting the game refuse it.
+- Fixed: the game's refusal is no longer cut off in the party picker. It wraps onto up to three
+  lines.
+- Fixed: party members show their full name, so two with the same first name can be told apart.
+
 ## v1.5.0
 
 - New: **move the wheel.** A padlock in the wheel's header unlocks it, and then dragging the title

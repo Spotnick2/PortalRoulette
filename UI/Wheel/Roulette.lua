@@ -904,6 +904,9 @@ function Roulette:BeginTravelAttempt()
     self.scrollError = nil
     self.travelPending = (self.travelPending or 0) + 1
     self.travelAttempt = { token = self.travelPending, at = GetTime() }
+    -- The summon this Travel will raise is accepted for the player, once,
+    -- if it's this member's (#63; Scroll:OnConfirmSummon).
+    ns.Scroll:Authorize(m.guid, m.name)
     return true
 end
 
@@ -1076,6 +1079,7 @@ end
 
 function Roulette:OnCastEnd(info, succeeded)
     if info.id == "scroll" then
+        ns.Scroll:OnCastEnd(succeeded)
         if succeeded then self:OnScrollCastAccepted() else self:OnScrollCastEvent(true) end
     end
     if succeeded and self.open and info.mode ~= "utility" then
@@ -1175,6 +1179,7 @@ end
 function Roulette:Initialize()
     local Events = ns.Events
     ns.Music:Initialize()
+    ns.Scroll:Initialize() -- the summon that follows Travel (#63)
     local function refresh()
         if Roulette.root then Roulette:Refresh() end
     end
@@ -1192,6 +1197,11 @@ function Roulette:Initialize()
     end
     -- The game's answer to the scroll's Travel, when it refuses (#59).
     Events:Register("UI_ERROR_MESSAGE", function(_, _, message) Roulette:OnUIError(message) end)
+    -- A Cozy Sleeping Bag's rest doesn't count for the scroll: its aura
+    -- comes and goes with the bag (#63).
+    Events:Register("UNIT_AURA", function(_, unit)
+        if unit == "player" and Roulette.root and Roulette.open then Roulette:RefreshScroll() end
+    end)
     -- The scroll's readiness follows its cooldown (Codex, #60).
     Events:Register("BAG_UPDATE_COOLDOWN", function()
         if Roulette.root then Roulette:RefreshScroll() end

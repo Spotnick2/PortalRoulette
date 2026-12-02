@@ -438,4 +438,178 @@ ns.db.debugFaction = "auto"
 local info = ns.CastTracker:GetInfo(SPELL)
 check(info and info.id == "scroll" and info.mode == "utility", "the cast tracker knows Liminal Passage, as a utility")
 
+-- #63: full names, the summon Travel raises, the sleeping bag, long hints.
+-- Two members share a first name; the summoner is named in full (measured).
+local KASH = { guid = "Player-1-0000000P", name = "Kaleidria", full = "Kaleidria Kashmere", class = "HUNTER" }
+local MOON = { guid = "Player-1-0000000Q", name = "Kaleidria", full = "Kaleidria Moonfall", class = "MAGE" }
+local S = ns.Scroll
+WoW.party = { KASH, MOON }
+WoW.counts[SCROLL], WoW.resting = 3, true
+H.slash("PORTALROULETTE", "")
+local function openPicker()
+    if not R.open then H.slash("PORTALROULETTE", "") end
+    if not picker:IsShown() then node.button:GetScript("PostClick")(node.button, "LeftButton", false) end
+    picker.rows[1]:GetScript("OnClick")(picker.rows[1])
+end
+openPicker()
+eq(resolved().members[1].name, "Kaleidria Kashmere", "members carry their full name (GetUnitName)")
+eq(picker.rows[1].name:GetText(), "Kaleidria Kashmere", "the row shows it")
+eq(picker.rows[2].name:GetText(), "Kaleidria Moonfall", "so two Kaleidrias can be told apart")
+eq(picker.travelLook.label:GetText(), "Travel to Kaleidria Kashmere", "Travel names the full name when it fits")
+
+local function showDialog(which) WoW.shownDialogs[#WoW.shownDialogs + 1] = { which = which } end
+local function dialogShown(which)
+    for _, d in ipairs(WoW.shownDialogs) do if d.which == which then return true end end
+    return false
+end
+local function settle() WoW.summon, WoW.shownDialogs = nil, {} end
+local castN = 100
+-- Travel, the scroll's cast, then the game's summon (CONFIRM_SUMMON), and the
+-- frame after it (the wheel decides then).
+local function trip(opts)
+    opts = opts or {}
+    openPicker()
+    clickTravel()
+    castN = castN + 1
+    local guid = "cast-" .. castN
+    if not opts.noCast then
+        WoW.fire("UNIT_SPELLCAST_SENT", "player", "x", guid, SPELL)
+        WoW.fire("UNIT_SPELLCAST_START", "player", guid, SPELL)
+        WoW.fire(opts.fail and "UNIT_SPELLCAST_FAILED" or "UNIT_SPELLCAST_SUCCEEDED", "player", guid, SPELL)
+    end
+    if opts.between then opts.between() end
+    WoW.summon = { summoner = opts.summoner or "Kaleidria Kashmere" }
+    showDialog("CONFIRM_SUMMON")
+    WoW.fire("CONFIRM_SUMMON", opts.reason or 0, opts.skipping or false)
+    if opts.sameFrame then opts.sameFrame() end
+    WoW.advance(0)
+end
+
+-- The measured case: accepted once, and Blizzard's popup closed.
+local n0 = WoW.summonConfirmed
+trip()
+eq(WoW.summonConfirmed, n0 + 1, "summon: the Travel's own summon is accepted")
+check(not dialogShown("CONFIRM_SUMMON"), "summon: and its popup is closed")
+eq(S.auth, nil, "summon: the authorization is used up")
+showDialog("CONFIRM_SUMMON")
+WoW.fire("CONFIRM_SUMMON", 0, false)
+WoW.advance(0)
+eq(WoW.summonConfirmed, n0 + 1, "summon: a second CONFIRM_SUMMON isn't accepted")
+check(dialogShown("CONFIRM_SUMMON"), "summon: its popup is left to the player")
+settle()
+
+-- Every other summon is left to the game's popup.
+local function refused(label, opts)
+    local before = WoW.summonConfirmed
+    trip(opts)
+    eq(WoW.summonConfirmed, before, "summon refused: " .. label)
+    check(dialogShown("CONFIRM_SUMMON"), "summon refused: " .. label .. " (popup kept)")
+    eq(S.auth, nil, "summon refused: " .. label .. " (authorization gone)")
+    settle()
+end
+refused("another summoner", { summoner = "Someone Else" })
+refused("the other Kaleidria", { summoner = "Kaleidria Moonfall" })
+refused("a first name only", { summoner = "Kaleidria" })
+refused("another reason", { reason = 2 })
+refused("the starting-area summon", { skipping = true })
+refused("no scroll cast for this Travel", { noCast = true })
+refused("in combat by the next frame", { sameFrame = function() WoW.affecting = true end })
+WoW.affecting = nil
+local canTeleport = PlayerCanTeleport
+refused("when the game can't teleport", { sameFrame = function() PlayerCanTeleport = function() return false end end })
+PlayerCanTeleport = canTeleport
+refused("after it expired", { between = function() WoW.advance(S.SUMMON_LIFE + 1) end })
+refused("the member left the party", { between = function()
+    WoW.party = { MOON }
+    WoW.fire("GROUP_ROSTER_UPDATE")
+end })
+WoW.party = { KASH, MOON }
+refresh()
+-- A failed cast drops it at once.
+openPicker()
+clickTravel()
+check(S.auth ~= nil, "a Travel click authorizes the summon")
+WoW.fire("UNIT_SPELLCAST_SENT", "player", "x", "cast-f", SPELL)
+WoW.fire("UNIT_SPELLCAST_FAILED", "player", "cast-f", SPELL)
+eq(S.auth, nil, "a failed cast drops it")
+-- Combat drops it.
+openPicker()
+clickTravel()
+WoW.enterCombat()
+eq(S.auth, nil, "combat drops it")
+WoW.leaveCombat()
+WoW.advance(1)
+-- A new Travel replaces it (the choice it names is the new one's).
+openPicker()
+clickTravel()
+picker.rows[2]:GetScript("OnClick")(picker.rows[2])
+clickTravel()
+eq(S.auth and S.auth.full, "Kaleidria Moonfall", "a new Travel replaces it")
+S:Revoke("test")
+picker.rows[1]:GetScript("OnClick")(picker.rows[1])
+settle()
+
+-- Held: the press authorizes, the cast and summon come before the release.
+local n1 = WoW.summonConfirmed
+openPicker()
+travel:GetScript("PreClick")(travel, "LeftButton", true)
+travel:GetScript("PostClick")(travel, "LeftButton", true)
+WoW.fire("UNIT_SPELLCAST_SENT", "player", "x", "cast-h", SPELL)
+WoW.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-h", SPELL)
+WoW.summon = { summoner = "Kaleidria Kashmere" }
+showDialog("CONFIRM_SUMMON")
+WoW.fire("CONFIRM_SUMMON", 0, false)
+WoW.advance(0)
+travel:GetScript("PreClick")(travel, "LeftButton", false)
+travel:GetScript("PostClick")(travel, "LeftButton", false)
+eq(WoW.summonConfirmed, n1 + 1, "held Travel: its summon is accepted")
+settle()
+
+-- The popup is closed only when that's safe from addon code (GlassPearls#171).
+local n2 = WoW.summonConfirmed
+trip({ sameFrame = function() showDialog("PARTY_INVITE") end })
+eq(WoW.summonConfirmed, n2 + 1, "another dialog up: still accepted")
+check(dialogShown("CONFIRM_SUMMON"), "but its popup is left (another dialog is shown)")
+settle()
+WoW.gamepad = true
+trip()
+eq(WoW.summonConfirmed, n2 + 2, "gamepad UI: still accepted")
+check(dialogShown("CONFIRM_SUMMON"), "but its popup is left (the gamepad UI is on)")
+WoW.gamepad = nil
+settle()
+
+-- A Cozy Sleeping Bag's rest: the scroll refuses it (aura 1331671, measured).
+openPicker()
+WoW.playerAuras[S.BAG_AURA] = true
+WoW.fire("UNIT_AURA", "player")
+WoW.advance(0)
+eq(resolved().state, "notresting", "in a sleeping bag: not resting for the scroll")
+eq(node.sub:GetText(), "Sleeping bags don't count", "the node says so")
+eq(picker.hint:GetText(), "A sleeping bag doesn't count: rest at an inn or in a city.", "the picker says more")
+eq(travelMacro(), nil, "and Travel is inert")
+WoW.playerAuras[S.BAG_AURA] = nil
+WoW.fire("UNIT_AURA", "player")
+WoW.advance(0)
+eq(resolved().state, "ready", "up from the bag: ready again")
+check(travelMacro() ~= nil, "Travel is armed again")
+
+-- A long refusal wraps (up to three lines) and the panel grows: the owner saw
+-- it cut at one line (#63).
+local shortH = picker:GetHeight()
+R:ShowScrollRefusal(R.REFUSED)
+check(picker.hint:GetHeight() > 14, "the refusal wraps: " .. picker.hint:GetHeight())
+check(picker.hint:GetHeight() <= 42, "to three lines at most")
+eq(picker:GetHeight(), shortH + picker.hint:GetHeight() - 14, "the panel grows by the extra lines")
+-- A name too long for Travel's button: the first name, then "Travel".
+WoW.party = { { guid = KASH.guid, name = "Bartholomew", full = "Bartholomew Featherstonehaugh", class = "MAGE" } }
+refresh()
+openPicker()
+eq(picker.travelLook.label:GetText(), "Travel to Bartholomew", "a long full name: Travel names the first name")
+WoW.party = { { guid = KASH.guid, name = "Wolfeschlegelsteinhausen", full = "Wolfeschlegelsteinhausen Bergerdorff", class = "MAGE" } }
+refresh()
+openPicker()
+eq(picker.travelLook.label:GetText(), "Travel", "and \"Travel\" alone when even that doesn't fit")
+R:Close()
+WoW.advance(1)
+
 done("test_scroll")
