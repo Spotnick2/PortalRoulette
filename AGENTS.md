@@ -112,7 +112,9 @@ the dev probe (`Tools/PortalRouletteProbe`, `/fp pr`) before code relies on it.
   - **Reagent strip** under the disc: Rune of Teleportation and Rune of Portals counts (reagent bag
     included) and the click hint. It hides its counts when the legacy reagent-free talent applies
     (states: required / free / unknown; unknown keeps the counts).
-  - **Header pill:** title, then the music note, gear (options), close.
+  - **Header pill:** title, then the lock, music note, gear (options), close. The lock (#67,
+    `lockWheel`, locked by default) lets the title drag the wheel's root, out of combat
+    (`Roulette:StartMove`/`StopMove`). The root is the movable frame, never the stage (#68).
   - **City music** (#57, `Core/Music.lua`, on by default as `cityMusic`): hovering a destination's
     bead plays its signature theme, the intro the game plays on entering the city
     (`Destinations.MUSIC`: one FileDataID each, from the 71139 IntroSound / ZoneIntroMusicTable

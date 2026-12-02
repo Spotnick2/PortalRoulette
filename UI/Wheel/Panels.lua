@@ -112,11 +112,65 @@ local function musicButton(root)
     return b
 end
 
+-- The wheel's lock (#67): a padlock, closed by default (ns.db.lockWheel).
+-- Open, it's lit blue, and dragging the title moves the wheel.
+local LOCK_ON = { 0.85, 0.88, 0.95, 0.9 }
+local LOCK_ON_HOVER = { 1, 1, 1, 1 }
+local LOCK_OPEN = { 0.55, 0.78, 1, 1 }
+
+local function lockTooltip(b)
+    GameTooltip:SetOwner(b, "ANCHOR_BOTTOM")
+    if ns.db and ns.db.lockWheel == false then
+        GameTooltip:SetText("Wheel unlocked", 1, 1, 1)
+        GameTooltip:AddLine("Drag the title to move the wheel. Click to lock it.", 0.8, 0.85, 0.95, true)
+    else
+        GameTooltip:SetText("Wheel locked", 1, 1, 1)
+        GameTooltip:AddLine("Click to unlock it, then drag the title to move the wheel.", 0.8, 0.85, 0.95, true)
+    end
+    GameTooltip:AddLine("/pr reset puts it back in the middle.", 0.6, 0.65, 0.75, true)
+    GameTooltip:Show()
+end
+
+function Panels.UpdateLockButton(b)
+    if not b then return end
+    local open = ns.db and ns.db.lockWheel == false
+    b.icon:SetTexture(open and ns.Media.UNLOCK or ns.Media.LOCK)
+    local c = open and LOCK_OPEN or (b.hovered and LOCK_ON_HOVER or LOCK_ON)
+    b.icon:SetVertexColor(c[1], c[2], c[3], c[4])
+end
+
+local function lockButton(root)
+    local b = CreateFrame("Button", nil, root)
+    b:SetSize(30, 30)
+    b.glass = Skin:Disc(b, "disc_small")
+    local tex = b:CreateTexture(nil, "ARTWORK")
+    tex:SetPoint("TOPLEFT", 6, -6)
+    tex:SetPoint("BOTTOMRIGHT", -6, 6)
+    b.icon = tex
+    b:SetScript("OnClick", function(self)
+        if ns.Roulette then ns.Roulette:SetLocked(ns.db.lockWheel == false) end
+        if self.hovered then lockTooltip(self) end
+    end)
+    b:SetScript("OnEnter", function(self)
+        self.hovered = true
+        Panels.UpdateLockButton(self)
+        lockTooltip(self)
+    end)
+    b:SetScript("OnLeave", function(self)
+        self.hovered = false
+        Panels.UpdateLockButton(self)
+        GameTooltip:Hide()
+    end)
+    Panels.UpdateLockButton(b)
+    return b
+end
+
 function Panels.CreateHeader(root)
     local header = CreateFrame("Frame", nil, root)
     header:SetSize(280, Layout.HEADER_H)
-    -- Left of center by half the buttons on its right (music, gear, close).
-    header:SetPoint("TOP", root, "TOP", -43, -4)
+    -- Left of center by half the buttons on its right (lock, music, gear,
+    -- close): 19 more for the lock's 38 (#67).
+    header:SetPoint("TOP", root, "TOP", -62, -4)
     header.glass = Skin:Pill(header)
     local g = header.glass
     -- Retain liquid glass, with a much clearer reading surface and thin lip.
@@ -165,31 +219,37 @@ function Panels.CreateHeader(root)
     header.gear = roundButton(root, 30, "Interface\\Buttons\\UI-OptionsButton", function()
         if ns.Roulette then ns.Roulette:OpenOptions() end
     end, "Options")
+    header.lock = lockButton(root)
+    header.lock:SetPoint("LEFT", header, "RIGHT", 10, 0)
     header.music = musicButton(root)
-    header.music:SetPoint("LEFT", header, "RIGHT", 10, 0)
+    header.music:SetPoint("LEFT", header.lock, "RIGHT", 8, 0)
     header.gear:SetPoint("LEFT", header.music, "RIGHT", 8, 0)
     header.close = roundButton(root, 30, "Interface\\Buttons\\UI-StopButton", function()
         if ns.Roulette then ns.Roulette:Close() end
     end, "Close")
     header.close:SetPoint("LEFT", header.gear, "RIGHT", 8, 0)
 
-    -- Alt-drag the title to move the wheel (out of combat).
+    -- Unlocked (the lock button, #67), dragging the title moves the wheel, out
+    -- of combat. What moves is the wheel's root, which holds the secure
+    -- buttons: never `root` here, the stage, which is anchored to it and isn't
+    -- movable (#68: "Frame is not movable").
     header:EnableMouse(true)
     header:RegisterForDrag("LeftButton")
     header:SetScript("OnDragStart", function()
-        if IsAltKeyDown() and not InCombatLockdown() then
-            if ns.Roulette then ns.Roulette:HideScrollPicker() end -- as for any move (Codex, #60)
-            root:StartMoving()
-            root.moving = true
-        end
+        if ns.Roulette then ns.Roulette:StartMove() end
     end)
     header:SetScript("OnDragStop", function()
-        if root.moving then
-            root.moving = false
-            root:StopMovingOrSizing()
-            if ns.Roulette then ns.Roulette:SavePosition() end
+        if ns.Roulette then ns.Roulette:StopMove(true) end
+    end)
+    header:SetScript("OnEnter", function(self)
+        if ns.db and ns.db.lockWheel == false then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText("Drag to move the wheel", 1, 1, 1)
+            GameTooltip:AddLine("Lock it again with the padlock. /pr reset puts it back.", 0.8, 0.85, 0.95, true)
+            GameTooltip:Show()
         end
     end)
+    header:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return header
 end
 

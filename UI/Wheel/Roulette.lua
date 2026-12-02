@@ -498,6 +498,7 @@ function Roulette:Close()
     if InCombatLockdown() then
         return -- closed at combat entry; nothing to do under lockdown
     end
+    self:StopMove(true)
     self.open = false
     self.escape:Hide()
     self:HideConfirm()
@@ -598,6 +599,7 @@ end
 -- unlocked (measured), so the wheel can close synchronously.
 function Roulette:OnCombatStart()
     if self.open then self:Trace("combat start") end
+    self:StopMove(true) -- a drag ends where it is, while still unlocked
     self:HideConfirm()
     if not self.open then
         return
@@ -644,6 +646,7 @@ end
 -- Esc / Alt+Z through LibShowcase, or another forced restore.
 function Roulette:OnForcedExit(reason)
     self:Trace("forced exit: " .. tostring(reason))
+    self:StopMove(true) -- a drag ends where it is, as on any close (Codex, #69)
     ns.Presentation:MarkClosed()
     self:HideConfirm()
     self:HideInfo()
@@ -1091,6 +1094,7 @@ function Roulette:ApplyPosition()
     -- The picker is clamped to the screen on its own: moving the wheel under
     -- it would part Travel's look from its secure hitbox (Codex, #60).
     self:HideScrollPicker()
+    self:StopMove(false) -- a reset wins over a drag in progress
     local pos = ns.db.roulette
     self.root:ClearAllPoints()
     self.root:SetPoint(pos.point or "CENTER", UIParent, pos.point or "CENTER", pos.x or 0, pos.y or 0)
@@ -1109,6 +1113,48 @@ function Roulette:SavePosition()
     ns.db.roulette.point = point
     ns.db.roulette.x = math.floor((x or 0) + 0.5)
     ns.db.roulette.y = math.floor((y or 0) + 0.5)
+end
+
+-- Moving the wheel (#67, #68): the title drags the root (the movable frame,
+-- with the secure buttons) while the lock is open, out of combat, and only
+-- while the wheel is open: never during the close fade (Codex, #69).
+function Roulette:StartMove()
+    local root = self.root
+    if not root or not self.open or root.moving or ns.db.lockWheel ~= false or InCombatLockdown() then
+        return
+    end
+    self:HideScrollPicker() -- as for any move (Codex, #60)
+    root:StartMoving()
+    root.moving = true
+end
+
+-- Ends a drag: `save` keeps where it was dropped. Combat entry ends it while
+-- still unlocked (PLAYER_REGEN_DISABLED), since a protected frame can't stop
+-- moving under lockdown.
+function Roulette:StopMove(save)
+    local root = self.root
+    if not (root and root.moving) or InCombatLockdown() then
+        return
+    end
+    root.moving = false
+    root:StopMovingOrSizing()
+    if save then self:SavePosition() end
+end
+
+-- The wheel alone back in the middle (#67; /pr reset does every position).
+function Roulette:ResetPosition()
+    if InCombatLockdown() then
+        return
+    end
+    ns.db.roulette = ns.DB.DeepCopy(ns.Constants.DEFAULTS.roulette)
+    self:ApplyPosition()
+end
+
+function Roulette:SetLocked(locked)
+    ns.db.lockWheel = locked and true or false
+    if locked then self:StopMove(true) end
+    if self.header then ns.Panels.UpdateLockButton(self.header.lock) end
+    if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
 end
 
 function Roulette:OpenOptions()
