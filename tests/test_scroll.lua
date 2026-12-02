@@ -650,6 +650,30 @@ WoW.advance(0)
 eq(WoW.summonConfirmed, n3 + 1, "Travel's own request, the frame after the release, is accepted")
 settle()
 n3 = WoW.summonConfirmed
+-- A release while Travel held no action yet (its attributes come on a later
+-- frame): a scroll used by hand right after, inside the frame window, can't
+-- take the authorization (Codex, #72).
+openPicker()
+ns.SecureAction.Apply(travel, {})
+clickTravel()
+eq(S.auth, nil, "a release with no Travel action drops it at once")
+WoW.fire("UNIT_SPELLCAST_SENT", "player", "x", "cast-silent", SPELL)
+WoW.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-silent", SPELL)
+WoW.summon = { summoner = "Kaleidria Kashmere" }
+showDialog("CONFIRM_SUMMON")
+WoW.fire("CONFIRM_SUMMON", 0, false)
+WoW.advance(0)
+eq(WoW.summonConfirmed, n3, "the hand-used scroll's summon in the window isn't accepted")
+check(dialogShown("CONFIRM_SUMMON"), "and its popup is left")
+settle()
+refresh()
+-- Travel armed for another member than the authorized one: not this click's.
+openPicker()
+ns.SecureAction.Apply(travel, { { type = "macro", macrotext = ns.Scroll:TravelMacro("party2") } })
+clickTravel()
+eq(S.auth, nil, "Travel armed for another member: dropped")
+settle()
+refresh()
 -- A click-raised refusal drops it at once.
 openPicker()
 travel:GetScript("PreClick")(travel, "LeftButton", true)

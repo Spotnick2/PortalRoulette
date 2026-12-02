@@ -219,11 +219,29 @@ function Scroll:Authorize(guid, full)
     trace("summon authorized for " .. tostring(full))
 end
 
--- Travel's release ran (its PostClick): the secure macro ran on it.
-function Scroll:OnTravelReleased()
+-- Travel's release ran (its PostClick). `armed` is whether the secure button
+-- held, at that moment, the Travel macro for this authorization's member: only
+-- then did the release issue a request (Codex, #72). A release with no action
+-- yet (its attributes are written on a later frame) drops the authorization,
+-- so a scroll used by hand right after it can't take it.
+function Scroll:OnTravelReleased(armed)
     local a = self.auth
     if not a then return end
+    if not armed then
+        self:Revoke("Travel held no action for " .. tostring(a.full))
+        return
+    end
     a.releaseFrame = self.frameNo
+end
+
+-- Whether `button`'s secure attributes are the Travel macro for this
+-- authorization's member (Roulette's Travel, read in its PostClick).
+function Scroll:TravelArmedFor(button)
+    local a = self.auth
+    if not (a and button) then return false end
+    local unit = self:UnitOf(a.guid)
+    if not unit then return false end
+    return button:GetAttribute("type1") == "macro" and button:GetAttribute("macrotext1") == self:TravelMacro(unit)
 end
 
 -- Each counted frame. LiveAuth also expires an authorization whose release

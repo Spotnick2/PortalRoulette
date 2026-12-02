@@ -163,8 +163,9 @@ function Roulette:Create()
         Roulette.errorsAtClick = nil
         if down then return end
         -- A mouse press runs the secure action on the release: its request
-        -- comes now or next frame (#63, Codex #72).
-        ns.Scroll:OnTravelReleased()
+        -- comes now or next frame, if Travel held the member's macro then
+        -- (#63, Codex #72).
+        ns.Scroll:OnTravelReleased(ns.Scroll:TravelArmedFor(Roulette.scrollTravel))
         Roulette.clickBegun = nil
         Roulette:OnTravelClick()
     end)
