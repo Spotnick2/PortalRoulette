@@ -498,6 +498,7 @@ function Roulette:Close()
     if InCombatLockdown() then
         return -- closed at combat entry; nothing to do under lockdown
     end
+    self:StopMove(true)
     self.open = false
     self.escape:Hide()
     self:HideConfirm()
@@ -598,6 +599,7 @@ end
 -- unlocked (measured), so the wheel can close synchronously.
 function Roulette:OnCombatStart()
     if self.open then self:Trace("combat start") end
+    self:StopMove(true) -- a drag ends where it is, while still unlocked
     self:HideConfirm()
     if not self.open then
         return
@@ -1091,6 +1093,7 @@ function Roulette:ApplyPosition()
     -- The picker is clamped to the screen on its own: moving the wheel under
     -- it would part Travel's look from its secure hitbox (Codex, #60).
     self:HideScrollPicker()
+    self:StopMove(false) -- a reset wins over a drag in progress
     local pos = ns.db.roulette
     self.root:ClearAllPoints()
     self.root:SetPoint(pos.point or "CENTER", UIParent, pos.point or "CENTER", pos.x or 0, pos.y or 0)
@@ -1109,6 +1112,38 @@ function Roulette:SavePosition()
     ns.db.roulette.point = point
     ns.db.roulette.x = math.floor((x or 0) + 0.5)
     ns.db.roulette.y = math.floor((y or 0) + 0.5)
+end
+
+-- Moving the wheel (#67, #68): the title drags the root (the movable frame,
+-- with the secure buttons) while the lock is open, out of combat only.
+function Roulette:StartMove()
+    local root = self.root
+    if not root or root.moving or ns.db.lockWheel ~= false or InCombatLockdown() then
+        return
+    end
+    self:HideScrollPicker() -- as for any move (Codex, #60)
+    root:StartMoving()
+    root.moving = true
+end
+
+-- Ends a drag: `save` keeps where it was dropped. Combat entry ends it while
+-- still unlocked (PLAYER_REGEN_DISABLED), since a protected frame can't stop
+-- moving under lockdown.
+function Roulette:StopMove(save)
+    local root = self.root
+    if not (root and root.moving) or InCombatLockdown() then
+        return
+    end
+    root.moving = false
+    root:StopMovingOrSizing()
+    if save then self:SavePosition() end
+end
+
+function Roulette:SetLocked(locked)
+    ns.db.lockWheel = locked and true or false
+    if locked then self:StopMove(true) end
+    if self.header then ns.Panels.UpdateLockButton(self.header.lock) end
+    if ns.Options and ns.Options.Refresh then ns.Options.Refresh() end
 end
 
 function Roulette:OpenOptions()

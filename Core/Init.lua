@@ -172,6 +172,8 @@ local function onOptionChanged(key)
         ns.LauncherButton:ApplySettings()
     elseif key == "showLauncher" then
         ns.LauncherButton:RefreshVisibility()
+    elseif key == "lockWheel" then
+        R:SetLocked(ns.db.lockWheel ~= false)
     elseif key == "showMinimapButton" then
         ns.Minimap:RefreshVisibility()
     elseif key == "cityMusic" then

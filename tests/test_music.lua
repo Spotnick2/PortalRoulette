@@ -36,14 +36,14 @@ for _, id in ipairs({ "stormwind", "ironforge", "darnassus", "orgrimmar", "under
     seenFiles[MUSIC[id]] = true
 end
 
--- On by default; the note sits between the title and the gear.
+-- On by default; the note sits between the lock (#67) and the gear.
 eq(ns.db.cityMusic, true, "city music is on by default")
 local note = R.header.music
 check(note and note:IsShown(), "the header has the music button")
 local _, rel = R.header.gear:GetPoint(1)
 eq(rel, note, "the gear sits right of the note")
 _, rel = note:GetPoint(1)
-eq(rel, R.header, "the note sits right of the title")
+eq(rel, R.header.lock, "the note sits right of the lock")
 check(not note.slash:IsShown(), "on: no slash")
 eq(note.icon._desaturated, false, "on: the gold note")
 

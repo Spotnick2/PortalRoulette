@@ -394,4 +394,73 @@ ns.db.closeOnCastStart = false
 R:Close()
 R:FinishClose()
 
+-- Moving the wheel (#67, #68): locked by default; unlocked, dragging the
+-- title moves the root (movable, with the secure buttons), never the stage
+-- (not movable: the client raised "Frame is not movable", #68).
+local header = R.header
+local function drag(script) header:GetScript(script)(header, "LeftButton") end
+local function dropAt(x, y)
+    R.root:ClearAllPoints()
+    R.root:SetPoint("CENTER", UIParent, "CENTER", x, y)
+end
+H.slash("PORTALROULETTE", "")
+check(R.open, "move: the wheel is open")
+eq(ns.db.lockWheel, true, "move: locked by default")
+check(header.lock and header.lock:IsShown(), "move: the header has the lock button")
+local _, lockRel = header.lock:GetPoint(1)
+eq(lockRel, header, "move: the lock sits right of the title")
+eq(header.lock.icon:GetTexture(), ns.Media.LOCK, "move: a closed padlock")
+drag("OnDragStart")
+check(not R.root._moving and not R.stage._moving, "move: locked, a drag moves nothing")
+drag("OnDragStop")
+-- Unlock with the button: the padlock opens, the options follow.
+header.lock:GetScript("OnClick")(header.lock)
+eq(ns.db.lockWheel, false, "move: the button unlocks")
+eq(header.lock.icon:GetTexture(), ns.Media.UNLOCK, "move: an open padlock")
+drag("OnDragStart")
+check(R.root._moving, "move: unlocked, the drag moves the root")
+check(not R.stage._moving, "move: never the stage")
+dropAt(120.4, -33.6)
+drag("OnDragStop")
+check(not R.root._moving, "move: the drop ends it")
+eq(ns.db.roulette.x, 120, "move: the drop is saved (x)")
+eq(ns.db.roulette.y, -34, "move: the drop is saved (y)")
+-- A drag cut by combat ends at combat entry, before lockdown, and is saved.
+WoW.blocked = {}
+drag("OnDragStart")
+dropAt(-50, 10)
+WoW.enterCombat()
+check(not R.root._moving, "move: combat entry ends the drag")
+eq(ns.db.roulette.x, -50, "move: and keeps where it was")
+eq(#WoW.blocked, 0, "move: nothing protected was blocked: " .. table.concat(WoW.blocked, ", "))
+drag("OnDragStart")
+check(not R.root._moving, "move: no drag starts in combat")
+WoW.leaveCombat()
+-- Closing ends a drag too; a reset wins over one in progress.
+H.slash("PORTALROULETTE", "")
+drag("OnDragStart")
+R:Close()
+check(not R.root._moving, "move: closing ends the drag")
+R:FinishClose()
+H.slash("PORTALROULETTE", "")
+drag("OnDragStart")
+ns.DB:ResetPositions()
+R:ApplyPosition()
+check(not R.root._moving, "move: a reset ends the drag")
+eq(select(4, R.root:GetPoint(1)), ns.Constants.DEFAULTS.roulette.x or 0, "move: and the reset position holds")
+-- Lock again with the button: a drag in progress ends, and nothing moves.
+drag("OnDragStart")
+header.lock:GetScript("OnClick")(header.lock)
+eq(ns.db.lockWheel, true, "move: the button locks")
+check(not R.root._moving, "move: locking ends the drag")
+drag("OnDragStart")
+check(not R.root._moving, "move: locked again, nothing moves")
+-- The options' toggle follows the same path.
+ns.db.lockWheel = false
+R:SetLocked(false)
+eq(header.lock.icon:GetTexture(), ns.Media.UNLOCK, "move: SetLocked(false) opens the padlock")
+R:SetLocked(true)
+R:Close()
+R:FinishClose()
+
 done("test_wheel")

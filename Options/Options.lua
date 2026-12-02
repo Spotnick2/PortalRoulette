@@ -172,6 +172,7 @@ local function build()
     a = toggle(panel, a, "confirmGroupedTeleport", "Confirm teleports while grouped")
     a = toggle(panel, a, "closeOnCastStart", "Close the wheel when a cast starts")
     a = toggle(panel, a, "swapClicks", "Swap clicks (left-click portal, right-click teleport)")
+    a = toggle(panel, a, "lockWheel", "Lock the wheel (unlocked, drag its title)")
     a = stepper(panel, a, "uiScale", "Wheel scale", 0.6, 1.6, 0.05, "%.2f")
 
     h = heading(panel, "Animation", a, 0, -18)

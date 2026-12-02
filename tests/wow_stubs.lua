@@ -70,7 +70,12 @@ function Methods.GetTexture(t) return t._file end
 function Methods.SetMovable(w, v) w._movable = v and true or false end
 function Methods.IsMovable(w) return w._movable == true end
 -- A drag in progress (tests read w._moving).
-function Methods.StartMoving(w) w._moving = true end
+-- WowTestKit #129: the client refuses StartMoving on a frame that isn't
+-- movable (measured, #68), which the kit's stub doesn't do yet.
+function Methods.StartMoving(w)
+    if not w._movable then error("Frame:StartMoving(): Frame is not movable", 2) end
+    w._moving = true
+end
 function Methods.StopMovingOrSizing(w) w._moving = false end
 -- The secure buttons' click edges (tests check both are registered).
 function Methods.RegisterForClicks(b, ...) b._clicks = { ... } end
