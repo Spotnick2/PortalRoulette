@@ -115,7 +115,8 @@ Options → AddOns → Portal Roulette:
 - The wheel can't open in combat, and entering combat closes it: the game doesn't let addons change
   secure buttons during a fight.
 - To move the wheel, click the padlock in its header, then drag the title. Click the padlock again
-  to lock it. `/pr reset` puts the wheel back in the middle.
+  to lock it. While it's unlocked, *Reset position* next to *Lock the wheel* in the options puts it
+  back in the middle. `/pr reset` does too, and resets the launcher and minimap button as well.
 - In a group, a teleport asks for confirmation first (unless you turn that off): **Yes** casts it.
   Portals cast straight away.
 - With *close the wheel as soon as a cast starts*, the wheel closes when the cast bar appears. A cast

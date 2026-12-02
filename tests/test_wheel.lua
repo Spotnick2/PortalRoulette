@@ -463,4 +463,33 @@ R:SetLocked(true)
 R:Close()
 R:FinishClose()
 
+-- The options: "Lock the wheel", with "Reset position" on its row only while
+-- unlocked; it puts the wheel alone back in the middle (#67).
+PortalRouletteOptions:Show()
+local lockBox
+for _, f in ipairs(WoW.frames) do
+    if f._type == "CheckButton" and f.label and f.label:GetText() == "Lock the wheel" then lockBox = f end
+end
+local resetWheel = ns.Options.resetWheel
+check(lockBox and lockBox:GetChecked(), "options: \"Lock the wheel\", ticked by default")
+check(resetWheel and not resetWheel:IsShown(), "options: no Reset position while locked")
+check(lockBox and lockBox.label:GetStringWidth() + 28 + 12 + resetWheel:GetWidth() <= 300,
+    "options: the lock and its reset fit the left column")
+lockBox:SetChecked(false)
+lockBox:GetScript("OnClick")(lockBox)
+eq(ns.db.lockWheel, false, "options: unticking unlocks")
+eq(header.lock.icon:GetTexture(), ns.Media.UNLOCK, "options: the header's padlock follows")
+check(resetWheel:IsShown(), "options: Reset position shows while unlocked")
+ns.db.launcher.x, ns.db.roulette.x, ns.db.roulette.y = 77, 150, -60
+R:ApplyPosition()
+resetWheel:GetScript("OnClick")(resetWheel)
+eq(ns.db.roulette.x, ns.Constants.DEFAULTS.roulette.x, "options: Reset position puts the wheel back (x)")
+eq(ns.db.roulette.y, ns.Constants.DEFAULTS.roulette.y, "options: and (y)")
+eq(select(4, R.root:GetPoint(1)), ns.Constants.DEFAULTS.roulette.x, "options: the root is there now")
+eq(ns.db.launcher.x, 77, "options: the launcher keeps its place")
+header.lock:GetScript("OnClick")(header.lock)
+eq(ns.db.lockWheel, true, "options: the padlock locks again")
+check(lockBox:GetChecked() and not resetWheel:IsShown(), "options: the box ticks and the reset hides")
+PortalRouletteOptions:Hide()
+
 done("test_wheel")

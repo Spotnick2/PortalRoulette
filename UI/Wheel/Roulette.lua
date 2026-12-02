@@ -1139,6 +1139,15 @@ function Roulette:StopMove(save)
     if save then self:SavePosition() end
 end
 
+-- The wheel alone back in the middle (#67; /pr reset does every position).
+function Roulette:ResetPosition()
+    if InCombatLockdown() then
+        return
+    end
+    ns.db.roulette = ns.DB.DeepCopy(ns.Constants.DEFAULTS.roulette)
+    self:ApplyPosition()
+end
+
 function Roulette:SetLocked(locked)
     ns.db.lockWheel = locked and true or false
     if locked then self:StopMove(true) end
