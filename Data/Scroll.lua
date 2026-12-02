@@ -340,16 +340,20 @@ end
 --     (StaticPopup.lua, the comment in StaticPopup_CollapseTable);
 --   * the gamepad UI plainly off: its PopupClosed listener would otherwise
 --     run under our taint (StaticPopupGamepad.lua).
--- Otherwise the popup stays, as it does today. Returns why it stayed, or nil.
+-- Otherwise the popup stays, as it does today. Already closed (another addon,
+-- GlassPearls#173, did it first) is a quiet no-op. Returns why it stayed, or
+-- nil.
 function Scroll:CloseSummonPopup()
     local hide, each = rawget(_G, "StaticPopup_Hide"), rawget(_G, "StaticPopup_ForEachShownDialog")
     if type(hide) ~= "function" or type(each) ~= "function" then return "no popup API" end
-    local shown, other = 0, false
+    local shown, other, summon = 0, false, false
     local ok = pcall(each, function(dialog)
         shown = shown + 1
-        if dialog.which ~= "CONFIRM_SUMMON" then other = true end
+        if dialog.which == "CONFIRM_SUMMON" then summon = true else other = true end
     end)
-    if not ok or shown ~= 1 or other then return "other dialogs are shown" end
+    if not ok then return "the dialogs can't be read" end
+    if not summon then return nil end -- already closed (other dialogs aren't ours)
+    if shown ~= 1 or other then return "other dialogs are shown" end
     local input = rawget(_G, "InputUtil")
     if plain(input and input.IsGamepadUIEnabled) ~= false then return "the gamepad UI is on" end
     pcall(hide, "CONFIRM_SUMMON")

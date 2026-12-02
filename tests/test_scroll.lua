@@ -674,6 +674,14 @@ check(dialogShown("CONFIRM_SUMMON"), "but its popup is left (the gamepad UI is o
 WoW.gamepad = nil
 settle()
 
+-- Another addon closed it first (GlassPearls#173): nothing to do, no error.
+local n6 = WoW.summonConfirmed
+trip({ sameFrame = function() StaticPopup_Hide("CONFIRM_SUMMON") end })
+eq(WoW.summonConfirmed, n6 + 1, "popup closed by another addon first: still accepted")
+check(not dialogShown("CONFIRM_SUMMON"), "and nothing is left")
+eq(S:CloseSummonPopup(), nil, "closing again is a quiet no-op")
+settle()
+
 -- A Cozy Sleeping Bag's rest: the scroll refuses it (aura 1331671, measured).
 openPicker()
 WoW.playerAuras[S.BAG_AURA] = true
