@@ -89,7 +89,8 @@ Options → AddOns → Portal Roulette:
 
 - **Wheel:** reagent counts (auto, always, hidden), Karazhan without Atiesh, grouped-teleport
   confirmation, closing the wheel as soon as a cast starts, swapping the clicks (left-click for
-  the portal, right-click for the teleport), wheel scale.
+  the portal, right-click for the teleport), locking the wheel (while it's unlocked, a reset puts
+  it back in the middle), wheel scale.
 - **Animation:** all animations, idle motion, hover effects.
 - **Sound:** sounds, hover sounds, city music on hover (and whether it plays with the game's
   music off), sound set (Portal Roulette or game UI sounds), volume channel.

@@ -39,7 +39,7 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $AddonName = "PortalRoulette"
 $DevOnly = @("tests/", "Tools/", "docs/", ".github/", ".claude/")
-$DevFiles = @(".gitignore", ".gitattributes", ".pkgmeta", "AGENTS.md", "CLAUDE.md", "README.md", "CHANGELOG.md")
+$DevFiles = @(".gitignore", ".gitattributes", ".pkgmeta", "AGENTS.md", "CLAUDE.md", "README.md", "README.curseforge.md", "CHANGELOG.md")
 $ForeverProbe = if ($env:FOREVERPROBE) { $env:FOREVERPROBE } else { Join-Path (Split-Path -Parent $RepoRoot) "ForeverProbe" }
 
 if (-not (Test-Path $AddOnsPath)) {

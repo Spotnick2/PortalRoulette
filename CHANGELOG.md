@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.4.1
 
 - New: **move the wheel.** A padlock in the wheel's header unlocks it, and then dragging the title
   moves the wheel. Click the padlock again to lock it, or use Wheel > *Lock the wheel*. It stays
