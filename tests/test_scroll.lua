@@ -549,20 +549,36 @@ S:Revoke("test")
 picker.rows[1]:GetScript("OnClick")(picker.rows[1])
 settle()
 
--- Held: the press authorizes, the cast and summon come before the release.
+-- Held: a mouse press runs the macro on the release only, so a scroll used by
+-- hand in the press's frame or the next one isn't Travel's (Codex, #72).
 local n1 = WoW.summonConfirmed
+for ticks = 0, 1 do
+    openPicker()
+    travel:GetScript("PreClick")(travel, "LeftButton", true)
+    travel:GetScript("PostClick")(travel, "LeftButton", true)
+    for _ = 1, ticks do WoW.tick() end
+    WoW.fire("UNIT_SPELLCAST_SENT", "player", "x", "cast-h" .. ticks, SPELL)
+    WoW.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-h" .. ticks, SPELL)
+    WoW.summon = { summoner = "Kaleidria Kashmere" }
+    showDialog("CONFIRM_SUMMON")
+    WoW.fire("CONFIRM_SUMMON", 0, false)
+    WoW.advance(0)
+    travel:GetScript("PreClick")(travel, "LeftButton", false)
+    travel:GetScript("PostClick")(travel, "LeftButton", false)
+    eq(WoW.summonConfirmed, n1, "a request " .. ticks .. " frame(s) after the press isn't Travel's")
+    check(dialogShown("CONFIRM_SUMMON"), "its popup is left (" .. ticks .. ")")
+    S:Revoke("test")
+    settle()
+end
+-- A press whose release never comes (the picker closed under it): the frame
+-- work ends with the authorization's expiry, with no further event.
 openPicker()
 travel:GetScript("PreClick")(travel, "LeftButton", true)
 travel:GetScript("PostClick")(travel, "LeftButton", true)
-WoW.fire("UNIT_SPELLCAST_SENT", "player", "x", "cast-h", SPELL)
-WoW.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-h", SPELL)
-WoW.summon = { summoner = "Kaleidria Kashmere" }
-showDialog("CONFIRM_SUMMON")
-WoW.fire("CONFIRM_SUMMON", 0, false)
-WoW.advance(0)
-travel:GetScript("PreClick")(travel, "LeftButton", false)
-travel:GetScript("PostClick")(travel, "LeftButton", false)
-eq(WoW.summonConfirmed, n1 + 1, "held Travel: its summon is accepted")
+check(S.auth ~= nil, "a press authorizes")
+WoW.advance(S.SUMMON_LIFE + 1)
+WoW.tick()
+eq(rawget(S, "auth"), nil, "an abandoned press expires in the frame callback")
 settle()
 
 -- Only the cast the Travel click requested arms it (Codex, #72).

@@ -193,16 +193,17 @@ local function plain(fn, ...)
     return value
 end
 
--- Which request is Travel's (Codex, #72): the secure macro runs inside a click
--- edge (on the release for a mouse press, SecureActionButton_OnClick's
--- isSecureMousePress; on the press for a key binding with
--- ActionButtonUseKeyDown), and its UNIT_SPELLCAST_SENT is dispatched after
--- that edge's PostClick (the probe's run: the bag's instant refusal wasn't
--- caught inside the click). So a request binds only in the frame of a Travel
--- edge or the next one. A scroll used by hand while Travel is held, or after
--- it, comes frames later and never binds. One frame after the release with
--- nothing bound, the authorization goes. Frames are counted only while an
--- authorization or a decision is pending.
+-- Which request is Travel's (Codex, #72): for a mouse press, the secure macro
+-- runs on the release only (SecureActionButton_OnClick: isSecureMousePress
+-- turns useOnKeyDown off, 71139), and its UNIT_SPELLCAST_SENT is dispatched
+-- after that edge's PostClick (the probe's run: the bag's instant refusal
+-- wasn't caught inside the click). So a request binds only in the frame of
+-- Travel's release or the next one. A scroll used by hand during the press or
+-- after the release never binds, and neither does a request from any other
+-- path (a /click or key binding acting on the press): its summon is left to
+-- Blizzard's popup. One frame after the release with nothing bound, the
+-- authorization goes. Frames are counted only while an authorization or a
+-- decision is pending.
 Scroll.frameNo = 0
 local clock = CreateFrame("Frame")
 clock:Hide()
@@ -218,16 +219,18 @@ function Scroll:Authorize(guid, full)
     trace("summon authorized for " .. tostring(full))
 end
 
--- A Travel click edge ran (its PostClick): `release` for the last one.
-function Scroll:OnTravelEdge(release)
+-- Travel's release ran (its PostClick): the secure macro ran on it.
+function Scroll:OnTravelReleased()
     local a = self.auth
     if not a then return end
-    a.edgeFrame = self.frameNo
-    if release then a.releaseFrame = self.frameNo end
+    a.releaseFrame = self.frameNo
 end
 
+-- Each counted frame. LiveAuth also expires an authorization whose release
+-- never came (the picker closed under a held press), ending this work (Codex,
+-- #72).
 function Scroll:OnFrame()
-    local a = self.auth
+    local a = self:LiveAuth()
     if not a and not self.pending then
         clock:Hide()
         return
@@ -268,7 +271,7 @@ end
 function Scroll:OnCastSent(castGUID)
     local a = self:LiveAuth()
     if not a or a.castGUID then return end
-    if not a.edgeFrame or self.frameNo - a.edgeFrame > 1 then
+    if not a.releaseFrame or self.frameNo - a.releaseFrame > 1 then
         trace("a scroll cast outside the Travel click: not Travel's")
         return
     end

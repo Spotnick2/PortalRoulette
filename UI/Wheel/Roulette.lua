@@ -161,10 +161,10 @@ function Roulette:Create()
             Roulette.clickError = last.message
         end
         Roulette.errorsAtClick = nil
-        -- The secure action has run on this edge, if on any: its request comes
-        -- now or next frame (#63, Codex #72).
-        ns.Scroll:OnTravelEdge(not down)
         if down then return end
+        -- A mouse press runs the secure action on the release: its request
+        -- comes now or next frame (#63, Codex #72).
+        ns.Scroll:OnTravelReleased()
         Roulette.clickBegun = nil
         Roulette:OnTravelClick()
     end)
