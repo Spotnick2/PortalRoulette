@@ -65,28 +65,29 @@ local partyH, partyNoteH = picker:GetHeight(), picker.note:GetHeight()
 
 -- The Find view: browsing starts, Travel's secure button goes.
 click(picker.switch)
--- The privacy note wraps to two lines and the panel sizes to it, with no
--- room left for the empty caption: the owner saw it cut ("Ask w...") over an
--- empty gap under Ask (#64). (The kit's text is wider than the game's: the
--- Party view's note wraps here too.)
+-- The privacy note wraps (up to three lines) and the panel sizes to it,
+-- with no room left for the empty caption: the owner saw it cut
+-- ("Ask w...") over an empty gap under Ask (#64). (The kit's text is wider
+-- than the game's: the Party view's note wraps here too.)
 check(picker.note:GetWordWrap(), "the privacy note wraps")
-eq(picker.note:GetHeight(), 28, "on two lines")
-eq(picker:GetHeight(), partyH - partyNoteH + 28 - 15, "the panel sizes to the note, without the empty caption's room")
+eq(picker.note:GetHeight(), 42, "to three lines at most")
+eq(picker:GetHeight(), partyH - partyNoteH + 42 - 15, "the panel sizes to the note, without the empty caption's room")
 -- A note on one line: the panel shrinks to it.
 local findH = picker:GetHeight()
 picker.note.GetStringHeight = function() return 14 end
 R:UpdatePicker()
 eq(picker.note:GetHeight(), 14, "a one-line note")
-eq(picker:GetHeight(), findH - 14, "the panel shrinks by the unused line")
+eq(picker:GetHeight(), findH - 28, "the panel shrinks by the unused lines")
 picker.note.GetStringHeight = nil
 R:UpdatePicker()
-eq(picker:GetHeight(), findH, "(back to two lines)")
+eq(picker:GetHeight(), findH, "(back to three lines)")
 eq(picker.view, "find", "the Find view")
 eq(picker.title:GetText(), "Find a host", "its title")
 eq(called("Refresh false owner"), 1, "Refresh(false, owner) when it opens")
 check(not travel:IsShown(), "Travel's secure button is hidden in the Find view")
 eq(travel:GetAttribute("type1"), nil, "and cleared")
-check(picker.note:GetText():find("whispers your zone, level and class", 1, true), "the privacy note")
+check(picker.note:GetText():find("^Lists hosts anywhere%."), "the note says hosts anywhere are listed")
+check(picker.note:GetText():find("Ask tells that host where you are, your level and class", 1, true), "and what Ask tells")
 -- Not "no one" before the hosts had time to reply to the query (#64).
 eq(picker.hint:GetText(), "Looking for hosts…", "the query just went out: looking")
 WoW.advance(Net.LOOK_FOR - 1)
@@ -138,6 +139,31 @@ picker:GetScript("OnMouseWheel")(picker, -5)
 eq(picker.offset, 2, "not past the last host")
 picker:GetScript("OnMouseWheel")(picker, 5)
 eq(picker.offset, 0, "nor before the first")
+
+-- Hosts in the player's own zone (the owner, #64): listed last as "Here",
+-- or left out with the hideHostsHere option.
+local AWAY = { name = "Gorza Far", full = "Gorza Far", zone = "Thunder Bluff", subzone = "Lower Rise", class = "SHAMAN", since = 0 }
+eq(ns.db.hideHostsHere, false, "hosts in my zone are listed by default")
+WoW.zone = "Orgrimmar"
+lib.hosts = { HOST, AWAY } -- the library's order: by zone, Orgrimmar first
+fire("HostsChanged")
+eq(picker.rows[1].name:GetText(), "Gorza Far", "a host elsewhere comes first")
+eq(picker.rows[2].name:GetText(), "Kaleidria Kashmere", "the one in my zone last")
+check(picker.rows[2].class:GetText():find("^Here · Valley of Strength"), "shown as Here: " .. picker.rows[2].class:GetText())
+check(picker.rows[1].class:GetText():find("^Thunder Bluff · Lower Rise"), "the other keeps its zone")
+eq(HOST.here, nil, "(the library's record isn't marked)")
+ns.db.hideHostsHere = true
+ns.Options.OnChanged("hideHostsHere")
+eq(picker.hint:GetText(), "Choose a host (1 listed)", "the option hides hosts in my zone")
+eq(picker.rows[1].name:GetText(), "Gorza Far", "only the one elsewhere")
+check(not picker.rows[2]:IsShown(), "no second row")
+lib.hosts = { HOST }
+fire("HostsChanged")
+eq(picker.hint:GetText(), "Only hosts in Orgrimmar (hidden in options)", "all hidden: the hint says why, not 'no one'")
+ns.db.hideHostsHere = false
+ns.Options.OnChanged("hideHostsHere")
+eq(picker.rows[1].name:GetText(), "Kaleidria Kashmere", "the option off: listed again")
+WoW.zone = nil
 lib.hosts = { HOST }
 fire("HostsChanged")
 

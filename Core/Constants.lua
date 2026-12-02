@@ -60,6 +60,7 @@ ns.Constants = {
         confirmGroupedTeleport = true,
         closeOnCastStart = false,
         swapClicks = false,
+        hideHostsHere = false, -- Find a host: leave out hosts in the player's zone (else listed last, #64)
         debugFaction = "auto",
         debugTrace = false,
         soundChannel = "SFX",

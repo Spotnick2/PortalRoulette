@@ -945,7 +945,8 @@ function Roulette:FindState(query)
     if query == "available" then
         return not self.preview and Net:Available()
     end
-    local f = { hosts = Net:Hosts() }
+    local f = {}
+    f.hosts, f.hiddenHere, f.here = Net:ViewHosts(ns.db and ns.db.hideHostsHere == true)
     f.connected, f.connWhy = Net:Connection()
     f.looking = Net:Looking()
     local selected

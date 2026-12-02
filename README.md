@@ -142,6 +142,8 @@ Options → AddOns → Portal Roulette:
     "who's listed" query is public and shows your name.
   - **Ask** whispers your zone, level and class to that one host.
   - Portal Roulette never lists you as a host.
+  - Hosts anywhere are listed, on your faction. Those in your own zone come last, marked *Here*.
+    *Find a host: hide hosts in my zone* in the options leaves them out.
   - Only an ordinary invite from the host you asked is accepted for you, within a minute.
   - Leaving the group is your own click.
 - City music takes the place of the zone's music while you hover a destination, and the zone's

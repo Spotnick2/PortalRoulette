@@ -150,6 +150,39 @@ function Net:Hosts()
     return ok and type(list) == "table" and list or {}
 end
 
+-- The player's zone, named as the library names a host's (GetRealZoneText,
+-- else GetZoneText). Nil when unreadable.
+function Net:Here()
+    local zone = plain(rawget(_G, "GetRealZoneText"))
+    if type(zone) ~= "string" or zone == "" then zone = plain(rawget(_G, "GetZoneText")) end
+    return type(zone) == "string" and zone ~= "" and zone or nil
+end
+
+-- The hosts the Find view lists: those elsewhere first (the library's
+-- order), then those in the player's own zone, marked `here` (a scroll to
+-- them is a hop across town), or left out with `hideHere` (the
+-- hideHostsHere option). Returns the list and how many were left out.
+function Net:ViewHosts(hideHere)
+    local here = self:Here()
+    local list, near, hidden = {}, {}, 0
+    for _, h in ipairs(self:Hosts()) do
+        if here and h.zone == here then
+            if hideHere then
+                hidden = hidden + 1
+            else
+                local copy = {}
+                for k, v in pairs(h) do copy[k] = v end
+                copy.here = true
+                near[#near + 1] = copy
+            end
+        else
+            list[#list + 1] = h
+        end
+    end
+    for _, h in ipairs(near) do list[#list + 1] = h end
+    return list, hidden, here
+end
+
 -- true, or false and why ("joining", "slots", "idle", ..., or nil).
 function Net:Connection()
     local lib = self:Lib()
