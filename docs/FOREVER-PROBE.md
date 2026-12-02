@@ -287,3 +287,65 @@ The addon itself on the owner's Horde mage, partied with their alt Karuzo, with 
 - **The scroll's node** plays file 53237 on hover (the owner's pick). Like 53569, no sound kit on
   Forever references it, but this one is heard in game (owner, 71139). So the older files vary:
   53189 (Gnomeregan) and 53237 play, 53569 doesn't. Check each one by ear.
+
+## The scroll's summon, invite and rest (#63; `/fp steps pr scroll`, build 71139, 2026-12-02)
+
+The owner's Horde mage and their alt Kaleidria (account SPOTNICK3, run #790-791), with the
+procedure recording every event (`PortalRouletteProbeDB.scroll`). Scrolls: 4 at the start, then 3,
+2 and 1 after each completed trip. **One scroll per Travel.** Cancelling the leftover dialog (below)
+cost nothing.
+
+### The summon
+- **Travel is a summon.** The scroll's cast runs `UNIT_SPELLCAST_SENT`, `START`, then `SUCCEEDED`
+  about 0.9 s later. Then `CONFIRM_SUMMON(0, false)` fires on the mage: reason 0, the starting-area
+  flag false, all readable. Only Blizzard's ordinary `CONFIRM_SUMMON` popup shows: "Kaleidria
+  Kashmere wants to summon you to Orgrimmar. The spell will be canceled in 2 Minutes."
+- `C_SummonInfo.GetSummonConfirmSummoner()` gives the alt's **full name, "Kaleidria Kashmere"**,
+  exactly what `GetUnitName("party1", false)` gives. `GetSummonConfirmAreaName()` gives the alt's
+  zone ("Orgrimmar"), `GetSummonConfirmTimeLeft()` 120, and `GetSummonReason()` 0.
+  `PlayerCanTeleport()` was true and the player out of combat, all readable.
+- **Nothing teleports until the summon is accepted.** In trips 1 and 3 the owner's GlassPearls
+  accepted it after its 2 s delay. The chat says "Summon to Orgrimmar: accepting in 2 s", and the
+  loading screen started 2.2-2.4 s after `CONFIRM_SUMMON`.
+- **`C_SummonInfo.ConfirmSummon()` from addon code works** (trip 2, the probe's one-shot trial,
+  after the measured cast event, reason, flag and summoner matched). The loading screen started
+  0.1 s after the call, and nothing was blocked.
+- **The leftover dialog.** After an addon's `ConfirmSummon` (the probe's or GlassPearls'), the
+  popup stays up once the mage has arrived. Its text is then blank ("wants to summon you to . The
+  spell will be canceled in 2 Minutes", screenshots), since the summon is gone. It isn't the
+  game: Blizzard closes the popup only from its own button (`StaticPopup_OnClick`) or on
+  `CANCEL_SUMMON` (`HideSummonConfirmationDialogs`), and an addon's call goes through neither.
+  Clicking its Cancel calls `CancelSummon` with nothing pending: `CANCEL_SUMMON` fired, and the
+  count didn't move. The fix for an addon that confirms the summon is Blizzard's own close:
+  `StaticPopup_Hide("CONFIRM_SUMMON")`. It only hides the dialog: `StaticPopup_Hide` doesn't run
+  `OnCancel`, and `CONFIRM_SUMMON` has no `OnHide` (wow-ui-source, `StaticPopup.lua`,
+  `GameDialogDefs.lua`; not measured yet).
+
+### Arrival
+- A loading screen comes every time, even within one city (trip 2, Valley of Spirits to the Cleft
+  of Shadow, both Orgrimmar: 0.1 s long).
+- After arrival, the mage's `UnitPosition` equals the alt's exactly (1768.9, -4318.5, map 1454).
+  The alt's position is readable from another zone too: from the Crossroads, `UnitPosition("party1")`
+  gave its Orgrimmar position. So "near the host" can corroborate an arrival.
+
+### The invite
+- `PARTY_INVITE_REQUEST` from the alt: `"Kaleidria Kashmere"` (full name), tank, healer and damage
+  all false, `isNativeRealm` false, `isCrossShard` false, `allowMultipleRoles` false, the inviter
+  GUID readable (`Player-6796-00EE0013`, the alt's), quest session false.
+  `WillAcceptInviteRemoveQueues()` was false.
+- **`AcceptGroup()` from addon code works** (the one-shot trial): `IsInGroup()` true 1.5 s later,
+  the popup closed, `DeclineGroup` was not called, and nothing was blocked. Caveat: the alt runs an
+  auto-invite addon, and GlassPearls also answers invites, so the owner marked this step unsure.
+- After a `/reload` and a minute of play: nothing blocked, no Lua error (owner).
+
+### Resting and the Cozy Sleeping Bag
+- In an inn and in a capital (Orgrimmar), `IsResting()` is true and there is no bag aura.
+- **In a Cozy Sleeping Bag outdoors** (Durotar), `IsResting()` is true too, and the player has
+  **aura 1331671 "Resting"**, with 1283391 "Campfire Nearby". No snapshot outside the bag had
+  1331671. Travel was refused at once: `UNIT_SPELLCAST_SENT`, then `UNIT_SPELLCAST_FAILED` with
+  "You can't use that here." (UI error 57), and no scroll was used.
+- Getting up drops 1331671 (`PLAYER_UPDATE_RESTING`), so an inn can't be reached with it up (the
+  owner: "it's impossible to have the bag aura"). 1229741 "Camp Benefits" stays, and it doesn't
+  block: Travel from Razor Hill's inn with it up teleported normally.
+- So **aura 1331671 marks resting the scroll refuses.** Not measured: a bag unrolled inside an inn
+  or a city.
