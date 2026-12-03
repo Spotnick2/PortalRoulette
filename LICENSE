@@ -45,3 +45,9 @@ this MIT licence does not cover. Each library's own notice is in its folder.
                        Libs/LibShowcase-1.0/LICENSE. The cinematic camera,
                        embedded by the packager from github.com/Spotnick2/LibShowcase.
                        Bundles LibStub (public domain, as above).
+  LibSharedScrollsNetwork-3.0
+                       The LibSharedScrollsNetwork authors. MIT licence, full
+                       text in Libs/LibSharedScrollsNetwork-3.0/LICENSE. Find a
+                       host's shared host directory, embedded by the packager
+                       from github.com/exeDavid/LibSharedScrollsNetwork.
+                       Bundles LibStub (public domain, as above).

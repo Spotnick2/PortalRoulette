@@ -30,7 +30,7 @@ Put your **Scrolls of Liminal Passage** to use directly from the wheel. Choose a
 
 ## No one to join? Find a host
 
-Players resting in towns all over Azeroth offer to welcome a mage. **Find a host** lists them, with where they are and how long they've been waiting. Pick one and **Ask**: when they invite you, their invite is accepted for you, and **Travel** takes you to them. Hosts come from a network that several addons share, so you'll see players from all of them.
+Players resting in towns all over Azeroth offer to welcome a mage. **Find a host** lists them, with where they are and how long they've been waiting. Pick one and **Ask**: when they invite you, their invite is usually accepted for you (one that would take you out of a queue is left to you), and **Travel** takes you to them. Hosts come from a network that several addons share, so you'll see players from all of them.
 
 ![Find a host: players offering to welcome a mage, with where they rest](https://raw.githubusercontent.com/Spotnick2/PortalRoulette/main/docs/screenshots/find-host.jpg)
 

@@ -146,7 +146,9 @@ Options → AddOns → Portal Roulette:
   - Portal Roulette never lists you as a host.
   - Hosts anywhere are listed, on your faction. Those in your own zone come last, marked *Here*.
     *Find a host: hide hosts in my zone* in the options leaves them out.
-  - Only an ordinary invite from the host you asked is accepted for you, within a minute.
+  - Only an ordinary invite from the host you asked is accepted for you, within a minute. One
+    that would take you out of a queue, or comes while you're in a group or in combat, is left
+    to you.
   - Leaving the group is your own click.
 - City music takes the place of the zone's music while you hover a destination, and the zone's
   music comes back when you leave it. With the game's music off, it plays only if you tick *Even
@@ -165,7 +167,7 @@ Open an issue on [GitHub](https://github.com/Spotnick2/PortalRoulette/issues). T
 - Mage characters only. Other classes get no UI at all.
 
 Embedded libraries (installed automatically with the release): LibGlass-1.0, LibShowcase-1.0,
-LibStub, CallbackHandler-1.0, LibDataBroker-1.1, LibDBIcon-1.0.
+LibSharedScrollsNetwork-3.0, LibStub, CallbackHandler-1.0, LibDataBroker-1.1, LibDBIcon-1.0.
 
 ## Development
 

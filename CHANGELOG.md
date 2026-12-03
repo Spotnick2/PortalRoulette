@@ -12,9 +12,10 @@
   lines.
 - Fixed: party members show their full name, so two with the same first name can be told apart.
 - New: **Find a host.** The scroll's picker can list players resting in an inn or a city who
-  welcome a mage, wherever they are, from a network several addons share. Ask one, and if they
-  say yes, their invite is accepted for you and Travel takes you there. The list fills by itself:
-  "Looking for hosts…" shows while the first answers come in.
+  welcome a mage, wherever they are, from a network several addons share. Ask one, and once they
+  say yes and invite you, Travel takes you there. Their ordinary invite is accepted for you; one
+  that would take you out of a queue, or comes while you're in a group or in combat, is left to
+  you. The list fills by itself: "Looking for hosts…" shows while the first answers come in.
   - While the view is open, you're on the network's hidden chat channel. Ask whispers your zone,
     level and class to the host you picked.
   - Portal Roulette never lists you as a host.
