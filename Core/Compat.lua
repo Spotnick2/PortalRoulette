@@ -186,6 +186,11 @@ function API.RequestItemData(itemID)
     pcall(C_Item.RequestLoadItemDataByID, itemID)
 end
 
+-- Whether an ITEM_DATA_LOAD_RESULT answers a request of ours.
+function API.AskedForItem(itemID)
+    return API.Readable(itemID) and itemID ~= nil and askedItems[itemID] == true
+end
+
 -- Carried bags, including the reagent bag (Enum.BagIndex.ReagentBag = 5).
 function API.CarriedBags()
     local bags = { 0, 1, 2, 3, 4 }

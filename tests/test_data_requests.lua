@@ -24,7 +24,7 @@ end
 local items = {}
 C_Item.RequestLoadItemDataByID = function(itemID)
     items[itemID] = (items[itemID] or 0) + 1
-    if items[itemID] < LIMIT then WoW.fire("GET_ITEM_INFO_RECEIVED", itemID, true) end
+    if items[itemID] < LIMIT then WoW.fire("ITEM_DATA_LOAD_RESULT", itemID, true) end
 end
 
 local ns = H.loadAddon()
@@ -65,7 +65,34 @@ WoW.items[ns.Constants.ITEM_RUNE_TELEPORTATION], WoW.items[ns.Constants.ITEM_RUN
 R:Refresh()
 WoW.advance(0)
 WoW.advance(0)
-check(mostAsked(items) == 1, "an item is asked for once too")
+eq(mostAsked(items), 1, "an item is asked for once too")
+-- The runes' names arrive with ITEM_DATA_LOAD_RESULT alone: GET_ITEM_INFO_RECEIVED
+-- doesn't come with every item (Codex, #81).
+eq(R.reagentState, "unknown", "no rune names: unknown")
+WoW.items[ns.Constants.ITEM_RUNE_TELEPORTATION] = "Rune of Teleportation"
+WoW.items[ns.Constants.ITEM_RUNE_PORTALS] = "Rune of Portals"
+for itemID in pairs(items) do WoW.fire("ITEM_DATA_LOAD_RESULT", itemID, true) end
+WoW.advance(0)
+eq(R.reagentState, "required", "the runes loaded: the state follows")
+-- So does Atiesh, equipped with its item spell not loaded yet.
+local ATIESH = ns.Constants.ITEM_ATIESH
+local karazhan = R.bonusSlots.karazhan
+WoW.equipped = { [16] = ATIESH }
+WoW.fire("PLAYER_EQUIPMENT_CHANGED", 16)
+WoW.advance(0)
+eq(items[ATIESH], 1, "Atiesh is asked for once")
+eq(R.assigned[karazhan].state, "owned", "its spell not loaded: not castable yet")
+WoW.items[ATIESH] = "Atiesh, Greatstaff of the Guardian"
+WoW.fire("ITEM_DATA_LOAD_RESULT", ATIESH, true)
+WoW.advance(0)
+eq(R.assigned[karazhan].state, "ready", "loaded: Karazhan is ready")
+check(karazhan.button:GetAttribute("type2") ~= nil, "and its portal castable")
+-- Other addons raise the event by the thousand: not our item, no refresh.
+refreshes = 0
+WoW.fire("ITEM_DATA_LOAD_RESULT", 4242, true)
+WoW.fire("ITEM_DATA_LOAD_RESULT", WoW.Secret("itemID"), true)
+WoW.advance(0)
+eq(refreshes, 0, "an item we didn't ask for: no refresh")
 
 -- Closed: no event refreshes the hidden wheel.
 R:Close()
@@ -75,9 +102,11 @@ refreshes = 0
 local paints, realPaint = 0, R.Paint
 function R:Paint() paints = paints + 1 return realPaint(self) end
 for _, event in ipairs({ "SPELL_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED", "SPELLS_CHANGED",
+    "PLAYER_EQUIPMENT_CHANGED",
     "BAG_UPDATE_DELAYED", "GROUP_ROSTER_UPDATE", "BAG_UPDATE_COOLDOWN", "SPELL_UPDATE_COOLDOWN" }) do
     WoW.fire(event, 3561, true)
 end
+WoW.fire("ITEM_DATA_LOAD_RESULT", ATIESH, true)
 WoW.advance(1)
 eq(refreshes, 0, "closed: no refresh")
 eq(paints, 0, "closed: no paint")
@@ -96,5 +125,33 @@ WoW.fire("SPELL_DATA_LOAD_RESULT", 3561, true)
 R:Close()
 WoW.advance(0)
 eq(refreshes, 0, "closed before the next frame: no refresh")
+
+R:FinishClose()
+
+-- The scroll's countdown stops with the wheel, and starts again with it
+-- (Codex, #81).
+local SCROLL = 213548
+WoW.items[SCROLL], WoW.counts[SCROLL] = "Scroll of Liminal Passage", 1
+WoW.inGroup, WoW.resting = true, true
+WoW.party = { { guid = "Player-1-0000000K", name = "Karuzo", class = "PRIEST" } }
+WoW.cooldowns[SCROLL] = { WoW.now, 60 }
+local scrolls, realScroll = 0, R.RefreshScroll
+function R:RefreshScroll() scrolls = scrolls + 1 return realScroll(self) end
+R:Open()
+eq(R.scroll.state, "cooldown", "the scroll is cooling down")
+scrolls = 0
+WoW.advance(1)
+eq(scrolls, 1, "open: the countdown ticks")
+R:Close()
+R:FinishClose()
+scrolls, paints = 0, 0
+WoW.advance(1)
+WoW.advance(1)
+eq(scrolls, 0, "closed: the queued tick does nothing")
+eq(paints, 0, "closed: and paints nothing")
+R:Open()
+scrolls = 0
+WoW.advance(1)
+eq(scrolls, 1, "open again: the countdown ticks again")
 
 done("test_data_requests")

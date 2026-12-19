@@ -435,7 +435,7 @@ function Roulette:RefreshScroll()
         self.scrollTick = true
         C_Timer.After(1, function()
             Roulette.scrollTick = nil
-            Roulette:RefreshScroll()
+            if Roulette.open then Roulette:RefreshScroll() end
         end)
     end
 end
@@ -1370,6 +1370,12 @@ function Roulette:Initialize()
     for _, event in ipairs({ "GET_ITEM_INFO_RECEIVED", "SPELL_DATA_LOAD_RESULT" }) do
         Events:Register(event, refreshForData)
     end
+    -- The answer to RequestLoadItemDataByID: GET_ITEM_INFO_RECEIVED came with
+    -- only half of the cold items measured (GlassGear, docs/FOREVER-PROBE.md).
+    -- Other addons raise it by the thousand, so only for items we asked for.
+    Events:Register("ITEM_DATA_LOAD_RESULT", function(_, itemID)
+        if API.AskedForItem(itemID) then refreshForData() end
+    end)
     Events:Register("PLAYER_REGEN_DISABLED", function() Roulette:OnCombatStart() end)
     Events:Register("PLAYER_REGEN_ENABLED", function() Roulette:OnCombatEnd() end)
     for _, event in ipairs({ "SPELLS_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED",

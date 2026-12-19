@@ -105,7 +105,7 @@ function Destinations:GetKarazhanState(entry)
             return "ready"
         end
         API.RequestItemData(item)
-        return "owned" -- cache pending: retried on GET_ITEM_INFO_RECEIVED
+        return "owned" -- cache pending: retried on ITEM_DATA_LOAD_RESULT
     end
     local count = API.ItemCount(item)
     if count and count > 0 then
