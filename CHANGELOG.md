@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: the game could freeze and then close with error #109 some time after the wheel had been
+  opened, even with the wheel closed. Portal Roulette asked the game for a spell's data over and
+  over. It now asks once, and a closed wheel no longer refreshes. Thanks to Putzaroo for the
+  report.
+
 ## v1.6.0
 
 - New: **Travel takes you there in one click.** The Scroll of Liminal Passage works as a summon

@@ -111,7 +111,15 @@ function API.SpellCooldownDuration(spellID)
     return nil
 end
 
+-- Spell and item data are asked for once each a session. The client can raise
+-- the answer's event inside the request when the data is already there, and
+-- the wheel reads again on that event: asking again each time never ends, and
+-- froze the game (a player's report on v1.6.0). Marked before the call.
+local askedSpells, askedItems = {}, {}
+
 function API.RequestSpellData(spellID)
+    if not spellID or askedSpells[spellID] then return end
+    askedSpells[spellID] = true
     pcall(C_Spell.RequestLoadSpellData, spellID)
 end
 
@@ -173,6 +181,8 @@ function API.EquippedItemID(slot)
 end
 
 function API.RequestItemData(itemID)
+    if not itemID or askedItems[itemID] then return end
+    askedItems[itemID] = true
     pcall(C_Item.RequestLoadItemDataByID, itemID)
 end
 
