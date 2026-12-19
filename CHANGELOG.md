@@ -1,11 +1,13 @@
 # Changelog
 
-## Unreleased
+## v1.6.1
 
 - Fixed: the game could freeze and then close with error #109 some time after the wheel had been
   opened, even with the wheel closed. Portal Roulette asked the game for a spell's data over and
   over. It now asks once, and a closed wheel no longer refreshes. Thanks to Putzaroo for the
   report.
+- Fixed: with Atiesh equipped, Karazhan could stay unavailable on the open wheel until you
+  reopened it, if the game was still loading the staff's data.
 
 ## v1.6.0
 
