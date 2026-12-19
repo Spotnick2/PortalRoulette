@@ -435,7 +435,7 @@ function Roulette:RefreshScroll()
         self.scrollTick = true
         C_Timer.After(1, function()
             Roulette.scrollTick = nil
-            Roulette:RefreshScroll()
+            if Roulette.open then Roulette:RefreshScroll() end
         end)
     end
 end
@@ -1348,17 +1348,38 @@ function Roulette:Initialize()
     ns.Scroll:Initialize() -- the summon that follows Travel (#63)
     ns.ScrollNetwork:Initialize() -- "Find a host" (#64)
     ns.ScrollNetwork.onChange = function(what) Roulette:OnNetworkChange(what) end
+    -- Only while open: Open resolves and paints everything again, so a closed
+    -- wheel has nothing to keep current.
     local function refresh()
-        if Roulette.root then Roulette:Refresh() end
+        if Roulette.open then Roulette:Refresh() end
     end
     local function paint()
-        if Roulette.root then Roulette:Paint() end
+        if Roulette.open then Roulette:Paint() end
     end
+    -- Loaded data: on the next frame, once for a burst. The client can raise
+    -- these inside our own request, in the middle of a Resolve (Core/Compat.lua).
+    local dataPending = false
+    local function refreshForData()
+        if dataPending or not Roulette.open then return end
+        dataPending = true
+        C_Timer.After(0, function()
+            dataPending = false
+            refresh()
+        end)
+    end
+    for _, event in ipairs({ "GET_ITEM_INFO_RECEIVED", "SPELL_DATA_LOAD_RESULT" }) do
+        Events:Register(event, refreshForData)
+    end
+    -- The answer to RequestLoadItemDataByID: GET_ITEM_INFO_RECEIVED came with
+    -- only half of the cold items measured (GlassGear, docs/FOREVER-PROBE.md).
+    -- Other addons raise it by the thousand, so only for items we asked for.
+    Events:Register("ITEM_DATA_LOAD_RESULT", function(_, itemID)
+        if API.AskedForItem(itemID) then refreshForData() end
+    end)
     Events:Register("PLAYER_REGEN_DISABLED", function() Roulette:OnCombatStart() end)
     Events:Register("PLAYER_REGEN_ENABLED", function() Roulette:OnCombatEnd() end)
-    for _, event in ipairs({ "SPELLS_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "GET_ITEM_INFO_RECEIVED",
-        "SPELL_DATA_LOAD_RESULT", "BAG_UPDATE_DELAYED", "GROUP_ROSTER_UPDATE", "HEARTHSTONE_BOUND",
-        "TRAIT_CONFIG_UPDATED", "PLAYER_LEVEL_UP",
+    for _, event in ipairs({ "SPELLS_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED",
+        "GROUP_ROSTER_UPDATE", "HEARTHSTONE_BOUND", "TRAIT_CONFIG_UPDATED", "PLAYER_LEVEL_UP",
         -- The scroll's node and picker (#59): resting, members going offline.
         "PLAYER_UPDATE_RESTING", "UNIT_CONNECTION" }) do
         Events:Register(event, refresh)
@@ -1377,11 +1398,11 @@ function Roulette:Initialize()
     -- A Cozy Sleeping Bag's rest doesn't count for the scroll: its aura
     -- comes and goes with the bag (#63).
     Events:Register("UNIT_AURA", function(_, unit)
-        if unit == "player" and Roulette.root and Roulette.open then Roulette:RefreshScroll() end
+        if unit == "player" and Roulette.open then Roulette:RefreshScroll() end
     end)
     -- The scroll's readiness follows its cooldown (Codex, #60).
     Events:Register("BAG_UPDATE_COOLDOWN", function()
-        if Roulette.root then Roulette:RefreshScroll() end
+        if Roulette.open then Roulette:RefreshScroll() end
     end)
     for _, event in ipairs({ "SPELL_UPDATE_COOLDOWN", "BAG_UPDATE_COOLDOWN" }) do
         Events:Register(event, paint)
