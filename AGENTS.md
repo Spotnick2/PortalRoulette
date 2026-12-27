@@ -52,9 +52,14 @@ the dev probe (`Tools/PortalRouletteProbe`, `/fp pr`) before code relies on it.
 - Deploy: `pwsh Tools/deploy.ps1` (`-Probe` adds the dev probe, `-ProbeOnly` deploys just the probe).
   - It deploys to `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns`.
   - It copies git-tracked files only, never untracked scratch folders.
-  - It deploys embedded libraries from sibling checkouts (`..\LibGlass`, `..\LibShowcase`, and
-    `..\LibSharedScrollsNetwork`, a clone of github.com/exeDavid/LibSharedScrollsNetwork, from
-    which the `.pkgmeta` tag's files are taken with `git archive`).
+  - It deploys the embedded libraries at their `.pkgmeta` pins, what the release ships (#79): clean
+    cached copies from `C:\Projects\WoW\References\Tools\Use-LibAt.ps1`. A pin that can't be
+    resolved deploys nothing. `-LibGlass`/`-LibShowcase <path>`, then an `$env:LIBGLASS` or
+    `$env:LIBSHOWCASE` set on purpose, win over the pin, so `Use-LibAt.ps1 -Repo . -Lib LibGlass
+    -PR <n> -Deploy` tries that pull request.
+  - `-SiblingLibs` uses the sibling checkouts as they are (`..\LibGlass`, `..\LibShowcase`), to try
+    local library work. LibSharedScrollsNetwork (exeDavid's) always deploys its `.pkgmeta` tag's
+    files (`git archive`), whichever checkout they come from.
   - `-Probe` and `-ProbeOnly` deploy ForeverProbe, then the probe, through ForeverProbe's
     `Tools\deploy.ps1 -Module` (`$env:FOREVERPROBE`, else `..\ForeverProbe`), which checks and stamps it.
 - In game, `/reload` loads everything a deploy brings, a new addon folder, textures and TOC changes

@@ -173,9 +173,11 @@ LibSharedScrollsNetwork-3.0, LibStub, CallbackHandler-1.0, LibDataBroker-1.1, Li
 
 - Tests: `pwsh tests/run.ps1` (Lua 5.1). It also checks that the sibling LibGlass and LibShowcase
   checkouts match the tags pinned in `.pkgmeta`.
-- Deploy to the game: `pwsh Tools/deploy.ps1` (`-Probe` also installs the measurement probe). LibGlass
-  and LibShowcase come from sibling checkouts (`..\LibGlass`, `..\LibShowcase`), and so does
-  ForeverProbe (`..\ForeverProbe`), the probe's host.
+- Deploy to the game: `pwsh Tools/deploy.ps1 -SiblingLibs` (`-Probe` also installs the measurement
+  probe). The libraries come from sibling checkouts (`..\LibGlass`, `..\LibShowcase`,
+  `..\LibSharedScrollsNetwork`), and so does ForeverProbe (`..\ForeverProbe`), the probe's host.
+  Without `-SiblingLibs`, the libraries are taken at the tags `.pkgmeta` pins, by a script that is
+  only on the owner's machine.
 - Generated art: `python Tools/make_art.py` (effects), `Tools/make_city_art.py`,
   `Tools/make_launcher_art.py` and `Tools/make_music_art.py` (the music note).
 - What has been measured in game is in `docs/FOREVER-PROBE.md`. Agent instructions are in

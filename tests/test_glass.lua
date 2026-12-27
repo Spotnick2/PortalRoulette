@@ -69,4 +69,23 @@ ns.db.idleAnimationsEnabled = true
 WoW.tick(1)
 ns.Roulette:FinishClose()
 check(not header.sheen:IsPlaying(), "close stops title scan")
+
+-- The scroll picker's long texts wrap with LibGlass's fonts, which start
+-- unwrapped (#63, #64: the owner saw both cut in game). The fallback font wraps
+-- by itself, so test_scroll and test_scroll_network can't see a lost wrap.
+check(not ns.Skin:Font(UIParent, 11, "LEFT"):CanWordWrap(), "LibGlass's fonts start unwrapped")
+local R = ns.Roulette
+R:Close() -- FinishClose alone leaves the wheel counted as open
+WoW.advance(1)
+H.slash("PORTALROULETTE", "")
+local node, picker = R.bonusSlots.scroll, R.scrollPicker
+node.button:GetScript("PostClick")(node.button, "LeftButton", false)
+check(picker:IsShown(), "the scroll picker opens")
+local shortH = picker:GetHeight()
+R:ShowScrollRefusal(R.REFUSED)
+check(picker.hint:CanWordWrap(), "the hint wraps")
+check(picker.hint:GetHeight() > 14, "a long refusal takes more than one line: " .. picker.hint:GetHeight())
+eq(picker:GetHeight(), shortH + picker.hint:GetHeight() - 14, "and the panel grows with it")
+check(picker.note:CanWordWrap(), "the note wraps")
+eq(picker.note:GetMaxLines(), 3, "to three lines at most")
 done("test_glass")

@@ -187,26 +187,6 @@ function StaticPopup_Hide(which)
         if WoW.shownDialogs[i].which == which then table.remove(WoW.shownDialogs, i) end
     end
 end
--- WowTestKit #133: word wrap and max lines. Wrap off counts each line once;
--- max lines caps the count (the kit wraps at the width whatever is set).
-local kitStringHeight = Methods.GetStringHeight
-function Methods.SetWordWrap(fs, on) fs._wordWrap = on and true or false end
-function Methods.GetWordWrap(fs) return fs._wordWrap ~= false end
-function Methods.SetMaxLines(fs, n) fs._maxLines = n end
-function Methods.GetMaxLines(fs) return fs._maxLines or 0 end
-function Methods.GetStringHeight(fs)
-    local h
-    if fs._wordWrap == false then
-        local text = fs._text
-        if type(text) ~= "string" or text == "" then return 0 end
-        local _, breaks = text:gsub("\n", "")
-        h = (breaks + 1) * 14
-    else
-        h = kitStringHeight(fs)
-    end
-    if (fs._maxLines or 0) > 0 then h = math.min(h, fs._maxLines * 14) end
-    return h
-end
 -- "Find a host" (#64): names without realms, positions, the party invite.
 function Ambiguate(name) return (tostring(name):gsub("%-.*$", "")) end
 -- The player's zone (WoW.zone; nil until a test sets it).
