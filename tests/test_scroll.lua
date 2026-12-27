@@ -760,6 +760,8 @@ local shortH = picker:GetHeight()
 R:ShowScrollRefusal(R.REFUSED)
 check(picker.hint:GetHeight() > 14, "the refusal wraps: " .. picker.hint:GetHeight())
 check(picker.hint:GetHeight() <= 42, "to three lines at most")
+-- The fallback font wraps by itself: test_glass has the wrap with LibGlass's.
+eq(picker.hint:GetMaxLines(), 3, "the hint's own limit is three lines")
 eq(picker:GetHeight(), shortH + picker.hint:GetHeight() - 14, "the panel grows by the extra lines")
 -- A name too long for Travel's button: the first name, then "Travel".
 WoW.party = { { guid = KASH.guid, name = "Bartholomew", full = "Bartholomew Featherstonehaugh", class = "MAGE" } }

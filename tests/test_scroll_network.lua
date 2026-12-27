@@ -69,7 +69,7 @@ click(picker.switch)
 -- with no room left for the empty caption: the owner saw it cut
 -- ("Ask w...") over an empty gap under Ask (#64). (The kit's text is wider
 -- than the game's: the Party view's note wraps here too.)
-check(picker.note:GetWordWrap(), "the privacy note wraps")
+check(picker.note:CanWordWrap(), "the privacy note wraps")
 eq(picker.note:GetHeight(), 42, "to three lines at most")
 eq(picker:GetHeight(), partyH - partyNoteH + 42 - 15, "the panel sizes to the note, without the empty caption's room")
 -- A note on one line: the panel shrinks to it.
