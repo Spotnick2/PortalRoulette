@@ -61,6 +61,9 @@ if (-not (Test-Path $AddOnsPath)) {
     exit 1
 }
 $AddOnsPath = (Resolve-Path -LiteralPath $AddOnsPath).ProviderPath
+# Absolute too: ForeverProbe's deploy looks for luac beside it after changing
+# folder (Codex, #83).
+if (Test-Path -LiteralPath $Lua) { $Lua = (Resolve-Path -LiteralPath $Lua).ProviderPath }
 
 function Get-ShippedFiles {
     Push-Location $RepoRoot
